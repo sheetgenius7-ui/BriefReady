@@ -9,8 +9,12 @@ type ServerlessRequest = IncomingMessage & {
 };
 
 function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
+  if (res.writableEnded) {
+    return;
+  }
   res.statusCode = statusCode;
-  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.end(JSON.stringify(payload));
 }
@@ -18,7 +22,25 @@ function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
 async function readJsonBody(req: ServerlessRequest): Promise<unknown> {
   if (req.body !== undefined) {
     if (typeof req.body === "string") {
-      return JSON.parse(req.body);
+      if (Buffer.byteLength(req.body, "utf8") > MAX_BODY_BYTES) {
+        throw new BriefServiceError(
+          "Request payload exceeds the 64 KB limit.",
+          413,
+          "PAYLOAD_TOO_LARGE"
+        );
+      }
+      return req.body.trim() ? JSON.parse(req.body) : {};
+    }
+    if (Buffer.isBuffer(req.body)) {
+      if (req.body.length > MAX_BODY_BYTES) {
+        throw new BriefServiceError(
+          "Request payload exceeds the 64 KB limit.",
+          413,
+          "PAYLOAD_TOO_LARGE"
+        );
+      }
+      const raw = req.body.toString("utf8").trim();
+      return raw ? JSON.parse(raw) : {};
     }
     return req.body;
   }
@@ -47,31 +69,38 @@ async function readJsonBody(req: ServerlessRequest): Promise<unknown> {
 }
 
 export default async function handler(req: ServerlessRequest, res: ServerResponse) {
-  if (req.method !== "POST") {
-    sendJson(res, 405, { error: "Method not allowed. Use POST.", code: "METHOD_NOT_ALLOWED" });
-    return;
-  }
-
-  let body: unknown;
   try {
-    body = await readJsonBody(req);
-  } catch (err) {
-    if (err instanceof BriefServiceError) {
-      sendJson(res, err.statusCode, { error: err.message, code: err.code });
+    if (req.method !== "POST") {
+      sendJson(res, 405, {
+        error: "Method not allowed. Use POST.",
+        code: "METHOD_NOT_ALLOWED",
+      });
       return;
     }
-    sendJson(res, 400, { error: "Invalid JSON request body.", code: "INVALID_JSON" });
-    return;
-  }
 
-  const parsed = AnalyzeRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0]?.message ?? "Invalid project request input.";
-    sendJson(res, 400, { error: firstIssue, code: "VALIDATION_ERROR" });
-    return;
-  }
+    let body: unknown;
+    try {
+      body = await readJsonBody(req);
+    } catch (err) {
+      if (err instanceof BriefServiceError) {
+        sendJson(res, err.statusCode, { error: err.message, code: err.code });
+        return;
+      }
+      sendJson(res, 400, {
+        error: "Invalid JSON request body.",
+        code: "INVALID_JSON",
+      });
+      return;
+    }
 
-  try {
+    const parsed = AnalyzeRequestSchema.safeParse(body);
+    if (!parsed.success) {
+      const firstIssue =
+        parsed.error.issues[0]?.message ?? "Invalid project request input.";
+      sendJson(res, 400, { error: firstIssue, code: "VALIDATION_ERROR" });
+      return;
+    }
+
     const analysis = await analyzeProjectRequest(parsed.data.projectRequest);
     sendJson(res, 200, { analysis });
   } catch (err) {
@@ -79,6 +108,11 @@ export default async function handler(req: ServerlessRequest, res: ServerRespons
       sendJson(res, err.statusCode, { error: err.message, code: err.code });
       return;
     }
+
+    console.error("[BriefReady] Unexpected serverless handler error:", {
+      name: err instanceof Error ? err.name : "UnknownError",
+    });
+
     sendJson(res, 500, {
       error: "An unexpected server error occurred while analysing the request.",
       code: "INTERNAL_ERROR",

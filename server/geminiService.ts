@@ -15,7 +15,7 @@ Never guess, assume or fabricate project requirements.
 
 Quote the exact original phrase wherever applicable. Every quotedPhrase must be a verbatim substring copied from the user's input.
 
-Words such as modern, simple, attractive, professional, quickly and ASAP should be flagged when their meaning is not sufficiently defined.
+Words such as modern, simple, attractive, professional, quickly and ASAP should be flagged in unclearRequirements when their meaning is not sufficiently defined.
 
 Do not convert vague wording into specific requirements.
 
@@ -86,7 +86,8 @@ const RESPONSE_JSON_SCHEMA = {
         properties: {
           item: {
             type: "string",
-            description: "The missing decision or information (e.g., Budget, Exact deadline, Number of pages).",
+            description:
+              "The missing decision or information (e.g., Budget, Exact deadline, Number of pages).",
           },
           whyItMatters: {
             type: "string",
@@ -98,7 +99,8 @@ const RESPONSE_JSON_SCHEMA = {
     },
     clientQuestions: {
       type: "array",
-      description: "Prioritised list of concise questions for the client based on unclear and missing items.",
+      description:
+        "Prioritised list of concise questions for the client based on unclear and missing items.",
       items: {
         type: "object",
         properties: {
@@ -125,7 +127,8 @@ const RESPONSE_JSON_SCHEMA = {
       properties: {
         projectOverview: {
           type: "string",
-          description: "Neutral summary based strictly on what the client requested, without invented scope.",
+          description:
+            "Neutral summary based strictly on what the client requested, without invented scope.",
         },
         projectObjectives: {
           type: "array",
@@ -140,31 +143,37 @@ const RESPONSE_JSON_SCHEMA = {
         confirmedFeatures: {
           type: "array",
           items: { type: "string" },
-          description: "Features explicitly requested by the client (note if implementation detail is To be confirmed).",
+          description:
+            "Features explicitly requested by the client (note if implementation detail is To be confirmed).",
         },
         constraints: {
           type: "array",
           items: { type: "string" },
-          description: "Explicit constraints (e.g., mobile compatibility), or ['To be confirmed'] if none stated.",
+          description:
+            "Explicit constraints (e.g., mobile compatibility), or ['To be confirmed'] if none stated.",
         },
         timeline: {
           type: "string",
-          description: "Explicitly stated timeline, or 'To be confirmed' if vague (like ASAP) or absent.",
+          description:
+            "Explicitly stated timeline, or 'To be confirmed' if vague (like ASAP) or absent.",
         },
         responsibilities: {
           type: "array",
           items: { type: "string" },
-          description: "Explicitly stated responsibilities (e.g., Client provides product images), plus 'To be confirmed' for unstated ones.",
+          description:
+            "Explicitly stated responsibilities (e.g., Client provides product images), plus 'To be confirmed' for unstated ones.",
         },
         unresolvedDecisions: {
           type: "array",
           items: { type: "string" },
-          description: "Unresolved decisions each formatted with 'To be confirmed' (e.g., 'Budget: To be confirmed').",
+          description:
+            "Unresolved decisions each formatted with 'To be confirmed' (e.g., 'Budget: To be confirmed').",
         },
         completionChecklist: {
           type: "array",
           items: { type: "string" },
-          description: "Actionable project completion checklist based on confirmed requirements and confirming unresolved items.",
+          description:
+            "Actionable project completion checklist based on confirmed requirements and confirming unresolved items.",
         },
       },
       required: [
@@ -189,6 +198,8 @@ const RESPONSE_JSON_SCHEMA = {
   ],
 };
 
+const UPSTREAM_TIMEOUT_MS = 32_000;
+
 export class BriefServiceError extends Error {
   statusCode: number;
   code: string;
@@ -205,7 +216,7 @@ function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new BriefServiceError(
-      "The server's GEMINI_API_KEY environment variable is not configured.",
+      "The server's GEMINI_API_KEY environment variable is not configured. Add it in your hosting provider's environment variables and redeploy.",
       503,
       "MISSING_API_KEY"
     );
@@ -213,8 +224,114 @@ function getGeminiClient(): GoogleGenAI {
 
   return new GoogleGenAI({
     apiKey,
-    httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+    httpOptions: {
+      headers: { "User-Agent": "aistudio-build" },
+      timeout: 28_000,
+      retryOptions: {
+        attempts: 1,
+      },
+    },
   });
+}
+
+function extractTextFromInteraction(interaction: {
+  output_text?: string;
+  steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+}): string | undefined {
+  if (interaction.output_text && interaction.output_text.trim()) {
+    return interaction.output_text;
+  }
+
+  if (Array.isArray(interaction.steps)) {
+    const parts: string[] = [];
+    for (const step of interaction.steps) {
+      if (step?.type === "model_output" && Array.isArray(step.content)) {
+        for (const block of step.content) {
+          if (block?.type === "text" && typeof block.text === "string") {
+            parts.push(block.text);
+          }
+        }
+      }
+    }
+    const joined = parts.join("").trim();
+    if (joined) {
+      return joined;
+    }
+  }
+
+  return undefined;
+}
+
+function stripMarkdownJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fencedMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (fencedMatch && fencedMatch[1]) {
+    return fencedMatch[1].trim();
+  }
+
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+
+  return trimmed;
+}
+
+function normalizeParsedPayload(rawObj: unknown): unknown {
+  if (!rawObj || typeof rawObj !== "object" || Array.isArray(rawObj)) {
+    return rawObj;
+  }
+
+  const record = rawObj as Record<string, unknown>;
+  const brief =
+    record.projectBrief && typeof record.projectBrief === "object" && !Array.isArray(record.projectBrief)
+      ? ({ ...(record.projectBrief as Record<string, unknown>) })
+      : undefined;
+
+  if (brief) {
+    if (typeof brief.timeline !== "string" || !brief.timeline.trim()) {
+      brief.timeline = "To be confirmed";
+    }
+    for (const arrayField of [
+      "projectObjectives",
+      "confirmedDeliverables",
+      "confirmedFeatures",
+      "constraints",
+      "responsibilities",
+      "unresolvedDecisions",
+      "completionChecklist",
+    ]) {
+      const val = brief[arrayField];
+      if (Array.isArray(val)) {
+        brief[arrayField] = val.filter(
+          (item) => typeof item === "string" && item.trim().length > 0
+        );
+      }
+    }
+  }
+
+  const normalizedQuestions = Array.isArray(record.clientQuestions)
+    ? record.clientQuestions.map((q) => {
+        if (!q || typeof q !== "object" || Array.isArray(q)) {
+          return q;
+        }
+        const item = { ...(q as Record<string, unknown>) };
+        if (typeof item.priority === "string") {
+          const p = item.priority.trim().toLowerCase();
+          if (p === "high") item.priority = "High";
+          else if (p === "medium") item.priority = "Medium";
+          else if (p === "low") item.priority = "Low";
+        }
+        return item;
+      })
+    : record.clientQuestions;
+
+  return {
+    ...record,
+    clientQuestions: normalizedQuestions,
+    projectBrief: brief,
+  };
 }
 
 function parseAndValidateOutput(rawText: string | undefined): BriefAnalysis {
@@ -226,9 +343,11 @@ function parseAndValidateOutput(rawText: string | undefined): BriefAnalysis {
     );
   }
 
+  const cleaned = stripMarkdownJsonFences(rawText);
+
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawText.trim());
+    parsed = JSON.parse(cleaned);
   } catch {
     throw new BriefServiceError(
       "The AI returned malformed JSON that could not be parsed. Please retry the analysis.",
@@ -237,12 +356,25 @@ function parseAndValidateOutput(rawText: string | undefined): BriefAnalysis {
     );
   }
 
-  const validated = BriefAnalysisSchema.safeParse(parsed);
+  const normalized = normalizeParsedPayload(parsed);
+  const validated = BriefAnalysisSchema.safeParse(normalized);
   if (!validated.success) {
     throw new BriefServiceError(
       "The AI response did not match the expected project brief structure. Please retry the analysis.",
       502,
       "SCHEMA_VALIDATION_FAILED"
+    );
+  }
+
+  const totalFindings =
+    validated.data.confirmedRequirements.length +
+    validated.data.unclearRequirements.length +
+    validated.data.missingInformation.length;
+  if (totalFindings === 0) {
+    throw new BriefServiceError(
+      "The AI returned an empty analysis with no extracted requirements. Please retry.",
+      502,
+      "EMPTY_AI_RESPONSE"
     );
   }
 
@@ -255,74 +387,194 @@ function mapUpstreamError(err: unknown): BriefServiceError {
   }
 
   const message = err instanceof Error ? err.message : String(err);
+  const lower = message.toLowerCase();
   const status =
-    typeof err === "object" && err !== null && "status" in err && typeof (err as { status: unknown }).status === "number"
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    typeof (err as { status: unknown }).status === "number"
       ? (err as { status: number }).status
       : undefined;
 
   if (
+    status === 401 ||
     status === 403 ||
     message.includes("PERMISSION_DENIED") ||
     message.includes("API_KEY_INVALID") ||
-    status === 400 && message.toLowerCase().includes("api key")
+    (status === 400 && lower.includes("api key"))
   ) {
     return new BriefServiceError(
-      "The server's GEMINI_API_KEY was rejected by the Gemini API. Please check your hosting environment variables.",
+      "The server's GEMINI_API_KEY was rejected by the Gemini API. Please verify your hosting environment variables.",
       502,
       "INVALID_API_KEY"
     );
   }
 
-  if (status === 429 || message.includes("RESOURCE_EXHAUSTED")) {
+  if (status === 429 || message.includes("RESOURCE_EXHAUSTED") || lower.includes("quota")) {
     return new BriefServiceError(
-      "AI service rate limit reached. Please wait a few seconds and retry the analysis.",
+      "Gemini API rate limit or quota was reached. Please wait a moment and retry the analysis.",
       429,
       "RATE_LIMITED"
     );
   }
 
+  if (status === 404 || message.includes("NOT_FOUND")) {
+    return new BriefServiceError(
+      "The configured Gemini model endpoint was not found. Please check your API configuration.",
+      502,
+      "MODEL_NOT_FOUND"
+    );
+  }
+
+  if (
+    status === 503 ||
+    message.includes("UNAVAILABLE") ||
+    lower.includes("high demand") ||
+    lower.includes("temporarily unavailable")
+  ) {
+    return new BriefServiceError(
+      "The Gemini AI service is temporarily experiencing high demand. Your input has been preserved—please retry in a moment.",
+      503,
+      "SERVICE_UNAVAILABLE"
+    );
+  }
+
+  if (
+    lower.includes("timeout") ||
+    lower.includes("etimedout") ||
+    lower.includes("aborted")
+  ) {
+    return new BriefServiceError(
+      "The AI analysis timed out before completing. Your input has been preserved—please retry.",
+      504,
+      "UPSTREAM_TIMEOUT"
+    );
+  }
+
+  if (
+    lower.includes("fetch failed") ||
+    lower.includes("econnrefused") ||
+    lower.includes("enotfound")
+  ) {
+    return new BriefServiceError(
+      "Could not reach the Gemini API from the server. Your input has been preserved—please retry.",
+      502,
+      "NETWORK_ERROR"
+    );
+  }
+
   return new BriefServiceError(
-    "Unable to complete AI analysis right now. Your input has been preserved—please try again.",
+    "Unable to complete AI analysis due to an upstream service error. Your input has been preserved—please retry.",
     502,
     "UPSTREAM_AI_ERROR"
   );
 }
 
+async function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            new BriefServiceError(
+              "The AI service took too long to respond. Your input has been preserved—please retry.",
+              504,
+              "UPSTREAM_TIMEOUT"
+            )
+          );
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+async function invokeModel(
+  ai: GoogleGenAI,
+  model: "gemini-3.5-flash-lite" | "gemini-4-hydrogen",
+  projectRequest: string,
+  timeoutMs: number
+): Promise<BriefAnalysis> {
+  const interaction = await runWithTimeout(
+    ai.interactions.create({
+      model,
+      input: `Analyse the following client project request strictly according to your instructions:\n\n"""\n${projectRequest}\n"""`,
+      system_instruction: SYSTEM_INSTRUCTION,
+      ...(model === "gemini-4-hydrogen"
+        ? { generation_config: { thinking_level: "low" as const } }
+        : {}),
+      store: false,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: RESPONSE_JSON_SCHEMA,
+      },
+    }),
+    timeoutMs
+  );
+
+  const rawText = extractTextFromInteraction(
+    interaction as {
+      output_text?: string;
+      steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+    }
+  );
+
+  return parseAndValidateOutput(rawText);
+}
+
 export async function analyzeProjectRequest(projectRequest: string): Promise<BriefAnalysis> {
   const ai = getGeminiClient();
-  const maxAttempts = 2;
+  const startedAt = Date.now();
+
+  const candidates: Array<{
+    model: "gemini-3.5-flash-lite" | "gemini-4-hydrogen";
+    timeoutMs: number;
+  }> = [
+    { model: "gemini-3.5-flash-lite", timeoutMs: 22_000 },
+    { model: "gemini-4-hydrogen", timeoutMs: 18_000 },
+  ];
+
   let lastError: BriefServiceError | null = null;
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      const interaction = await ai.interactions.create({
-        model: "gemini-4-hydrogen",
-        input: `Analyse the following client project request strictly according to your instructions:\n\n"""\n${projectRequest}\n"""`,
-        system_instruction: SYSTEM_INSTRUCTION,
-        store: false,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: RESPONSE_JSON_SCHEMA,
-        },
-      });
+  for (const candidate of candidates) {
+    const remainingBudgetMs = UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
+    if (remainingBudgetMs < 3_000) {
+      break;
+    }
 
-      return parseAndValidateOutput(interaction.output_text);
+    const effectiveTimeout = Math.min(candidate.timeoutMs, remainingBudgetMs);
+
+    try {
+      return await invokeModel(ai, candidate.model, projectRequest, effectiveTimeout);
     } catch (err) {
       const mapped = mapUpstreamError(err);
       lastError = mapped;
 
-      const isRetryable =
-        mapped.code === "INVALID_AI_JSON" ||
-        mapped.code === "SCHEMA_VALIDATION_FAILED" ||
-        mapped.code === "EMPTY_AI_RESPONSE" ||
-        mapped.code === "UPSTREAM_AI_ERROR";
-
-      if (!isRetryable || attempt === maxAttempts) {
+      if (mapped.code === "MISSING_API_KEY" || mapped.code === "INVALID_API_KEY") {
         throw mapped;
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+      if (
+        candidate.model === "gemini-3.5-flash-lite" &&
+        (mapped.code === "INVALID_AI_JSON" ||
+          mapped.code === "SCHEMA_VALIDATION_FAILED" ||
+          mapped.code === "EMPTY_AI_RESPONSE")
+      ) {
+        const retryBudget = UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
+        if (retryBudget >= 4_000) {
+          try {
+            return await invokeModel(ai, "gemini-3.5-flash-lite", projectRequest, retryBudget);
+          } catch (retryErr) {
+            lastError = mapUpstreamError(retryErr);
+          }
+        }
+      }
     }
   }
 

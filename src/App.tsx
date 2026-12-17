@@ -50,31 +50,78 @@ export default function App() {
     setIsLoading(true);
     setErrorMessage(null);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 42_000);
+
     try {
       const response = await fetch("/api/analyze", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Accept: "application/json",
         },
         body: JSON.stringify({ projectRequest }),
+        signal: controller.signal,
       });
 
-      let data: { analysis?: BriefAnalysis; error?: string } | null = null;
-      try {
-        data = (await response.json()) as {
-          analysis?: BriefAnalysis;
-          error?: string;
-        };
-      } catch {
+      const contentType = response.headers.get("content-type") ?? "";
+      const rawBody = await response.text();
+
+      let data: { analysis?: BriefAnalysis; error?: string; code?: string } | null = null;
+      if (rawBody.trim()) {
+        try {
+          data = JSON.parse(rawBody) as {
+            analysis?: BriefAnalysis;
+            error?: string;
+            code?: string;
+          };
+        } catch {
+          data = null;
+        }
+      }
+
+      if (!response.ok) {
+        if (data?.error) {
+          throw new Error(data.error);
+        }
+
+        const trimmedBody = rawBody.trim().toLowerCase();
+        const looksLikeHtml =
+          contentType.includes("text/html") ||
+          trimmedBody.startsWith("<!doctype") ||
+          trimmedBody.startsWith("<html");
+
+        if (response.status === 404 || looksLikeHtml) {
+          throw new Error(
+            `The analysis endpoint (/api/analyze) returned HTTP ${response.status}. Verify that the backend API is deployed and GEMINI_API_KEY is configured.`
+          );
+        }
+
+        if (response.status === 504) {
+          throw new Error(
+            "The server timed out while waiting for the AI response (HTTP 504). Your input is preserved—please retry."
+          );
+        }
+
         throw new Error(
-          "Received an invalid response from the server. Your input is preserved—please retry."
+          `Server error (HTTP ${response.status}) while analysing your request. Your input is preserved—please retry.`
         );
       }
 
-      if (!response.ok || !data?.analysis) {
+      if (!data || typeof data !== "object" || !data.analysis || !data.analysis.projectBrief) {
+        const looksLikeHtml =
+          contentType.includes("text/html") ||
+          rawBody.trim().toLowerCase().startsWith("<!doctype") ||
+          rawBody.trim().toLowerCase().startsWith("<html");
+
+        if (looksLikeHtml) {
+          throw new Error(
+            "The server returned a webpage instead of JSON from /api/analyze. Check that your hosting provider supports serverless/Node API routes."
+          );
+        }
+
         throw new Error(
-          data?.error ||
-            "Unable to analyse the project request right now. Please try again."
+          "The server returned an unexpected response format. Your input is preserved—please retry."
         );
       }
 
@@ -84,12 +131,23 @@ export default function App() {
       setCurrentPage("analysis");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Network error while contacting the analysis service. Please retry.";
-      setErrorMessage(message);
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMessage(
+          "The analysis request timed out. Your input is preserved—please retry."
+        );
+      } else if (err instanceof TypeError) {
+        setErrorMessage(
+          "Network error while contacting the server. Check your connection and retry."
+        );
+      } else {
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Unexpected error while contacting the analysis service. Please retry.";
+        setErrorMessage(message);
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setIsLoading(false);
     }
   };

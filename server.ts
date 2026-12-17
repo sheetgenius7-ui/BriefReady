@@ -26,6 +26,63 @@ async function startServer() {
 
   app.use("/api", analyzeRouter);
 
+  app.use("/api", (_req, res) => {
+    res.status(404).json({
+      error: "API endpoint not found.",
+      code: "NOT_FOUND",
+    });
+  });
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (!req.path.startsWith("/api")) {
+        next(err);
+        return;
+      }
+
+      const status =
+        typeof err === "object" &&
+        err !== null &&
+        "status" in err &&
+        typeof (err as { status: unknown }).status === "number"
+          ? (err as { status: number }).status
+          : 500;
+      const errType =
+        typeof err === "object" &&
+        err !== null &&
+        "type" in err &&
+        typeof (err as { type: unknown }).type === "string"
+          ? (err as { type: string }).type
+          : "";
+
+      if (errType === "entity.too.large" || status === 413) {
+        res.status(413).json({
+          error: "Request payload exceeds the 64 KB limit.",
+          code: "PAYLOAD_TOO_LARGE",
+        });
+        return;
+      }
+
+      if (err instanceof SyntaxError && status === 400) {
+        res.status(400).json({
+          error: "Malformed JSON request body.",
+          code: "INVALID_JSON",
+        });
+        return;
+      }
+
+      res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: "An unexpected server error occurred.",
+        code: "INTERNAL_ERROR",
+      });
+    }
+  );
+
   if (process.env.NODE_ENV === "production") {
     const distDir = path.resolve(__dirname, "dist");
     app.use(
