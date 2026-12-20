@@ -11,7 +11,7 @@ import {
   MAX_REQUEST_CHARS,
   MIN_REQUEST_CHARS,
   MIN_REQUEST_WORDS,
-  SAMPLE_PROJECT_REQUEST,
+  SAMPLE_PROJECT_REQUESTS,
 } from "../types/brief.ts";
 
 interface RequestInputPageProps {
@@ -43,9 +43,14 @@ export function RequestInputPage({
   const canSubmit = !isLoading && !isTooShort && !isTooLong;
 
   const handleLoadSample = () => {
-    onClearError();
-    onChangeRequest(SAMPLE_PROJECT_REQUEST);
-  };
+  onClearError();
+
+  const randomIndex = Math.floor(
+    Math.random() * SAMPLE_PROJECT_REQUESTS.length
+  );
+
+  onChangeRequest(SAMPLE_PROJECT_REQUESTS[randomIndex]);
+};
 
   const handleClear = () => {
     onClearError();

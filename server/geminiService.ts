@@ -333,8 +333,32 @@ function normalizeParsedPayload(rawObj: unknown): unknown {
     projectBrief: brief,
   };
 }
+function verifyQuotedPhrases(
+  analysis: BriefAnalysis,
+  originalRequest: string
+): void {
+  const findings = [
+    ...analysis.confirmedRequirements.map((item) => item.quotedPhrase),
+    ...analysis.unclearRequirements.map((item) => item.quotedPhrase),
+  ];
 
-function parseAndValidateOutput(rawText: string | undefined): BriefAnalysis {
+  const invalidQuotes = findings.filter(
+    (phrase) =>
+      !phrase.trim() || !originalRequest.includes(phrase)
+  );
+
+  if (invalidQuotes.length > 0) {
+    throw new BriefServiceError(
+      `${invalidQuotes.length} AI-generated quotation(s) could not be verified against the original client request.`,
+      502,
+      "QUOTE_VERIFICATION_FAILED"
+    );
+  }
+}
+function parseAndValidateOutput(
+  rawText: string | undefined,
+  originalRequest: string
+): BriefAnalysis {
   if (!rawText || !rawText.trim()) {
     throw new BriefServiceError(
       "The AI returned an empty response. Please retry the analysis.",
@@ -365,7 +389,8 @@ function parseAndValidateOutput(rawText: string | undefined): BriefAnalysis {
       "SCHEMA_VALIDATION_FAILED"
     );
   }
-
+  verifyQuotedPhrases(validated.data, originalRequest);
+ 
   const totalFindings =
     validated.data.confirmedRequirements.length +
     validated.data.unclearRequirements.length +
@@ -525,7 +550,7 @@ async function invokeModel(
     }
   );
 
-  return parseAndValidateOutput(rawText);
+  return parseAndValidateOutput(rawText, projectRequest);
 }
 
 export async function analyzeProjectRequest(projectRequest: string): Promise<BriefAnalysis> {
@@ -559,14 +584,14 @@ export async function analyzeProjectRequest(projectRequest: string): Promise<Bri
       if (mapped.code === "MISSING_API_KEY" || mapped.code === "INVALID_API_KEY") {
         throw mapped;
       }
-
       if (
-        candidate.model === "gemini-3.5-flash-lite" &&
-        (mapped.code === "INVALID_AI_JSON" ||
-          mapped.code === "SCHEMA_VALIDATION_FAILED" ||
-          mapped.code === "EMPTY_AI_RESPONSE")
-      ) {
-        const retryBudget = UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
+  candidate.model === "gemini-3.5-flash-lite" &&
+  (mapped.code === "INVALID_AI_JSON" ||
+    mapped.code === "SCHEMA_VALIDATION_FAILED" ||
+    mapped.code === "EMPTY_AI_RESPONSE" ||
+    mapped.code === "QUOTE_VERIFICATION_FAILED")
+) {
+   const retryBudget = UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
         if (retryBudget >= 4_000) {
           try {
             return await invokeModel(ai, "gemini-3.5-flash-lite", projectRequest, retryBudget);

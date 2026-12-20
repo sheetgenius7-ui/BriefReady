@@ -4,7 +4,7 @@ import { HomePage } from "./components/HomePage.tsx";
 import { RequestInputPage } from "./components/RequestInputPage.tsx";
 import { AnalysisPage } from "./components/AnalysisPage.tsx";
 import {
-  SAMPLE_PROJECT_REQUEST,
+ SAMPLE_PROJECT_REQUESTS,
   type BriefAnalysis,
   type PageView,
 } from "./types/brief.ts";
@@ -18,7 +18,7 @@ export default function App() {
   const [isBriefEdited, setIsBriefEdited] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
+  const [sampleIndex, setSampleIndex] = useState(0);
   const handleNavigateHome = (sectionId?: string) => {
     setCurrentPage("home");
     if (sectionId) {
@@ -41,7 +41,7 @@ export default function App() {
 
   const handleTrySample = () => {
     setErrorMessage(null);
-    setProjectRequest(SAMPLE_PROJECT_REQUEST);
+    setProjectRequest(SAMPLE_PROJECT_REQUESTS[0]);
     setCurrentPage("input");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };

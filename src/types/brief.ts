@@ -42,9 +42,17 @@ export interface BriefAnalysis {
 }
 
 export type PageView = "home" | "input" | "analysis";
+export const SAMPLE_PROJECT_REQUESTS = [
+  "Build a modern e-commerce website for my clothing business. I need product listings, shopping cart, online payment, customer login, order tracking and an admin dashboard.",
 
-export const SAMPLE_PROJECT_REQUEST =
-  "Build a modern e-commerce website for my clothing business. I need product listings, shopping cart and payment functionality. The website should have a professional design and work on mobile devices. I need it completed ASAP. I will provide the product images.";
+  "Develop a college management system with student registration, attendance tracking, examination results, faculty management, fee payment and student dashboards.",
+
+  "Create a food delivery application where customers can browse restaurants, view menus, place orders, make online payments and track deliveries in real time.",
+
+  "Build a professional photography portfolio website with image galleries, category filters, booking forms, customer testimonials and an admin panel to manage photos.",
+
+  "Develop a hospital appointment booking system with patient registration, doctor profiles, appointment scheduling, online consultations, medical history and appointment reminders."
+];
 
 export const MIN_REQUEST_CHARS = 20;
 export const MIN_REQUEST_WORDS = 4;
