@@ -1,17 +1,26 @@
+
 import { useState } from "react";
 import { Navbar } from "./components/Navbar.tsx";
 import { HomePage } from "./components/HomePage.tsx";
 import { RequestInputPage } from "./components/RequestInputPage.tsx";
 import { AnalysisPage } from "./components/AnalysisPage.tsx";
+import { HistoryPage } from "./components/HistoryPage.tsx";
 import {
- SAMPLE_PROJECT_REQUESTS,
+  SAMPLE_PROJECT_REQUESTS,
   type BriefAnalysis,
   type PageView,
 } from "./types/brief.ts";
 import { formatProjectBriefText } from "./utils/briefFormatter.ts";
+import {
+  addBriefVersion,
+  createHistoryItem,
+  getAnalysisHistory,
+  saveAnalysisHistory,
+  type AnalysisHistoryItem,
+} from "./utils/analysisHistory.ts";
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<PageView>("home");
+  const [currentPage, setCurrentPage] = useState<PageView | "history">("home");
   const [projectRequest, setProjectRequest] = useState("");
   const [analysis, setAnalysis] = useState<BriefAnalysis | null>(null);
   const [editedBriefText, setEditedBriefText] = useState("");
@@ -19,6 +28,12 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sampleIndex, setSampleIndex] = useState(0);
+
+  const [history, setHistory] = useState<AnalysisHistoryItem[]>(() =>
+    getAnalysisHistory()
+  );
+  const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
+
   const handleNavigateHome = (sectionId?: string) => {
     setCurrentPage("home");
     if (sectionId) {
@@ -36,6 +51,11 @@ export default function App() {
   const handleStartReviewing = () => {
     setErrorMessage(null);
     setCurrentPage("input");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleOpenHistory = () => {
+    setCurrentPage("history");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -67,7 +87,12 @@ export default function App() {
       const contentType = response.headers.get("content-type") ?? "";
       const rawBody = await response.text();
 
-      let data: { analysis?: BriefAnalysis; error?: string; code?: string } | null = null;
+      let data: {
+        analysis?: BriefAnalysis;
+        error?: string;
+        code?: string;
+      } | null = null;
+
       if (rawBody.trim()) {
         try {
           data = JSON.parse(rawBody) as {
@@ -108,7 +133,12 @@ export default function App() {
         );
       }
 
-      if (!data || typeof data !== "object" || !data.analysis || !data.analysis.projectBrief) {
+      if (
+        !data ||
+        typeof data !== "object" ||
+        !data.analysis ||
+        !data.analysis.projectBrief
+      ) {
         const looksLikeHtml =
           contentType.includes("text/html") ||
           rawBody.trim().toLowerCase().startsWith("<!doctype") ||
@@ -125,8 +155,21 @@ export default function App() {
         );
       }
 
-      setAnalysis(data.analysis);
-      setEditedBriefText(formatProjectBriefText(data.analysis.projectBrief));
+      const newAnalysis = data.analysis;
+      const newBriefText = formatProjectBriefText(newAnalysis.projectBrief);
+      const newHistoryItem = createHistoryItem(
+        projectRequest,
+        newAnalysis,
+        newBriefText
+      );
+
+      const updatedHistory = [newHistoryItem, ...history];
+      setHistory(updatedHistory);
+      saveAnalysisHistory(updatedHistory);
+      setActiveHistoryId(newHistoryItem.id);
+
+      setAnalysis(newAnalysis);
+      setEditedBriefText(newBriefText);
       setIsBriefEdited(false);
       setCurrentPage("analysis");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -154,10 +197,29 @@ export default function App() {
 
   const handleUpdateBriefText = (text: string) => {
     setEditedBriefText(text);
+
     if (analysis && text === formatProjectBriefText(analysis.projectBrief)) {
       setIsBriefEdited(false);
     } else {
       setIsBriefEdited(true);
+    }
+
+    if (activeHistoryId) {
+      const currentItem = history.find(
+        (item) => item.id === activeHistoryId
+      );
+
+      if (currentItem) {
+        const updatedItem = addBriefVersion(currentItem, text);
+
+        if (updatedItem !== currentItem) {
+          const updatedHistory = history.map((item) =>
+            item.id === activeHistoryId ? updatedItem : item
+          );
+          setHistory(updatedHistory);
+          saveAnalysisHistory(updatedHistory);
+        }
+      }
     }
   };
 
@@ -179,17 +241,51 @@ export default function App() {
     setAnalysis(null);
     setEditedBriefText("");
     setIsBriefEdited(false);
+    setActiveHistoryId(null);
     setErrorMessage(null);
     setCurrentPage("input");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const handleRestoreVersion = (
+    item: AnalysisHistoryItem,
+    versionId: string
+  ) => {
+    const selectedVersion = item.versions.find(
+      (version) => version.id === versionId
+    );
+
+    if (!selectedVersion) return;
+
+    setProjectRequest(item.originalRequest);
+    setAnalysis(item.analysis);
+    setEditedBriefText(selectedVersion.briefText);
+    setIsBriefEdited(
+      selectedVersion.briefText !==
+        formatProjectBriefText(item.analysis.projectBrief)
+    );
+    setActiveHistoryId(item.id);
+    setCurrentPage("analysis");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleDeleteHistory = (id: string) => {
+    const updatedHistory = history.filter((item) => item.id !== id);
+    setHistory(updatedHistory);
+    saveAnalysisHistory(updatedHistory);
+
+    if (activeHistoryId === id) {
+      setActiveHistoryId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
       <Navbar
-        currentPage={currentPage}
+        currentPage={currentPage === "history" ? "analysis" : currentPage}
         onNavigateHome={handleNavigateHome}
         onStartReviewing={handleStartReviewing}
+        onOpenHistory={handleOpenHistory}
       />
 
       <div className="flex-1">
@@ -224,12 +320,23 @@ export default function App() {
             onAnalyseAnother={handleAnalyseAnother}
           />
         )}
+
+        {currentPage === "history" && (
+          <HistoryPage
+            history={history}
+            onBack={handleNavigateHome}
+            onRestore={handleRestoreVersion}
+            onDelete={handleDeleteHistory}
+          />
+        )}
       </div>
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs sm:text-sm text-slate-500">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-display font-semibold text-slate-900">BriefReady</span>
+            <span className="font-display font-semibold text-slate-900">
+              BriefReady
+            </span>
             <span aria-hidden="true">·</span>
             <span>Turn unclear client requests into clear project briefs.</span>
           </div>

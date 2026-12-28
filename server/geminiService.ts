@@ -1,33 +1,47 @@
+
 import { GoogleGenAI } from "@google/genai";
 import { BriefAnalysisSchema, type BriefAnalysis } from "./schemas.ts";
 
 const SYSTEM_INSTRUCTION = `You are BriefReady, an AI assistant specialised in reviewing project requirements.
 
-Your responsibility is to analyse the exact project request provided by the user.
+Analyse the exact project request provided by the user.
 
 Separate information into three categories:
-
 1. CONFIRMED: Explicitly mentioned by the client.
 2. UNCLEAR: Mentioned but vague, ambiguous or incomplete.
 3. MISSING: Important information not provided.
 
 Never guess, assume or fabricate project requirements.
 
-Quote the exact original phrase wherever applicable. Every quotedPhrase must be a verbatim substring copied from the user's input.
+Every quotedPhrase must be a verbatim substring copied from the user's input.
 
 Words such as modern, simple, attractive, professional, quickly and ASAP should be flagged in unclearRequirements when their meaning is not sufficiently defined.
 
-Do not convert vague wording into specific requirements.
-
-Do not claim that something is missing if the original request already specifies it (for example, if the client states they will provide product images, list that as confirmed and do not mark product images as missing).
+Do not claim that something is missing if the original request already specifies it.
 
 Generate a practical project brief using confirmed information only.
 
 Never invent a deadline, budget, feature, deliverable, technology stack, or responsibility.
 
-Mark unresolved fields as "To be confirmed" (for example, if no exact deadline is stated, set timeline to "To be confirmed"; if client/developer responsibilities are incomplete, include "To be confirmed" entries in responsibilities and list open items in unresolvedDecisions).
+Mark unresolved fields as "To be confirmed".
 
-Generate concise and prioritised questions for the client based strictly on the actual uncertainties and missing decisions found in the request.
+Generate concise and prioritised questions based strictly on actual uncertainties and missing decisions.
+
+ADDITIONAL REQUIREMENT INTELLIGENCE:
+
+1. conflictingRequirements:
+Identify two requirements that genuinely contradict each other and cannot both be satisfied as written. Do not report ordinary trade-offs or assumptions as conflicts. If none exist, return an empty array.
+
+2. dependencies:
+Identify features that depend on other features or prerequisites. Only report meaningful dependencies supported by the request or clearly necessary for the stated functionality. Do not invent features.
+
+3. scopeGaps:
+Identify important project scope areas that are insufficiently defined and could affect development, delivery or acceptance. Do not simply repeat every missing-information item. If no meaningful scope gaps exist, return an empty array.
+
+4. risks:
+Identify realistic project risks arising from the actual request, its unclear requirements, dependencies or constraints. Include practical mitigation suggestions. Do not invent risks unrelated to the request. If none exist, return an empty array.
+
+Use High, Medium or Low severity/importance appropriately. Do not exaggerate.
 
 Return valid structured JSON following the application's response schema.`;
 
@@ -56,6 +70,7 @@ const RESPONSE_JSON_SCHEMA = {
         required: ["requirement", "quotedPhrase", "explanation"],
       },
     },
+
     unclearRequirements: {
       type: "array",
       description: "Requirements mentioned in vague, ambiguous, or incomplete terms.",
@@ -78,6 +93,7 @@ const RESPONSE_JSON_SCHEMA = {
         required: ["requirement", "quotedPhrase", "reasonForClarification"],
       },
     },
+
     missingInformation: {
       type: "array",
       description: "Important project decisions not mentioned in the client request.",
@@ -86,8 +102,7 @@ const RESPONSE_JSON_SCHEMA = {
         properties: {
           item: {
             type: "string",
-            description:
-              "The missing decision or information (e.g., Budget, Exact deadline, Number of pages).",
+            description: "The missing decision or information.",
           },
           whyItMatters: {
             type: "string",
@@ -97,10 +112,10 @@ const RESPONSE_JSON_SCHEMA = {
         required: ["item", "whyItMatters"],
       },
     },
+
     clientQuestions: {
       type: "array",
-      description:
-        "Prioritised list of concise questions for the client based on unclear and missing items.",
+      description: "Prioritised list of concise questions for the client.",
       items: {
         type: "object",
         properties: {
@@ -121,14 +136,14 @@ const RESPONSE_JSON_SCHEMA = {
         required: ["priority", "question", "relatedTo"],
       },
     },
+
     projectBrief: {
       type: "object",
       description: "Structured project brief grounded strictly in confirmed information.",
       properties: {
         projectOverview: {
           type: "string",
-          description:
-            "Neutral summary based strictly on what the client requested, without invented scope.",
+          description: "Neutral summary based strictly on what the client requested.",
         },
         projectObjectives: {
           type: "array",
@@ -143,37 +158,31 @@ const RESPONSE_JSON_SCHEMA = {
         confirmedFeatures: {
           type: "array",
           items: { type: "string" },
-          description:
-            "Features explicitly requested by the client (note if implementation detail is To be confirmed).",
+          description: "Features explicitly requested by the client.",
         },
         constraints: {
           type: "array",
           items: { type: "string" },
-          description:
-            "Explicit constraints (e.g., mobile compatibility), or ['To be confirmed'] if none stated.",
+          description: "Explicit project constraints.",
         },
         timeline: {
           type: "string",
-          description:
-            "Explicitly stated timeline, or 'To be confirmed' if vague (like ASAP) or absent.",
+          description: "Explicit timeline, or To be confirmed if absent or vague.",
         },
         responsibilities: {
           type: "array",
           items: { type: "string" },
-          description:
-            "Explicitly stated responsibilities (e.g., Client provides product images), plus 'To be confirmed' for unstated ones.",
+          description: "Explicitly stated client and developer responsibilities.",
         },
         unresolvedDecisions: {
           type: "array",
           items: { type: "string" },
-          description:
-            "Unresolved decisions each formatted with 'To be confirmed' (e.g., 'Budget: To be confirmed').",
+          description: "Unresolved decisions that need confirmation.",
         },
         completionChecklist: {
           type: "array",
           items: { type: "string" },
-          description:
-            "Actionable project completion checklist based on confirmed requirements and confirming unresolved items.",
+          description: "Actionable project completion checklist.",
         },
       },
       required: [
@@ -188,17 +197,107 @@ const RESPONSE_JSON_SCHEMA = {
         "completionChecklist",
       ],
     },
+
+    intelligence: {
+      type: "object",
+      description: "Advanced analysis of conflicts, dependencies, scope gaps and project risks.",
+      properties: {
+        conflictingRequirements: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              requirement1: { type: "string" },
+              requirement2: { type: "string" },
+              severity: {
+                type: "string",
+                enum: ["High", "Medium", "Low"],
+              },
+              explanation: { type: "string" },
+              suggestion: { type: "string" },
+            },
+            required: [
+              "requirement1",
+              "requirement2",
+              "severity",
+              "explanation",
+              "suggestion",
+            ],
+          },
+        },
+
+        dependencies: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              feature: { type: "string" },
+              dependsOn: { type: "string" },
+              explanation: { type: "string" },
+            },
+            required: ["feature", "dependsOn", "explanation"],
+          },
+        },
+
+        scopeGaps: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              item: { type: "string" },
+              importance: {
+                type: "string",
+                enum: ["High", "Medium", "Low"],
+              },
+              explanation: { type: "string" },
+            },
+            required: ["item", "importance", "explanation"],
+          },
+        },
+
+        risks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              risk: { type: "string" },
+              severity: {
+                type: "string",
+                enum: ["High", "Medium", "Low"],
+              },
+              explanation: { type: "string" },
+              mitigation: { type: "string" },
+            },
+            required: [
+              "risk",
+              "severity",
+              "explanation",
+              "mitigation",
+            ],
+          },
+        },
+      },
+      required: [
+        "conflictingRequirements",
+        "dependencies",
+        "scopeGaps",
+        "risks",
+      ],
+    },
   },
+
   required: [
     "confirmedRequirements",
     "unclearRequirements",
     "missingInformation",
     "clientQuestions",
     "projectBrief",
+    "intelligence",
   ],
 };
 
-const UPSTREAM_TIMEOUT_MS = 32_000;
+// Increased total time available for both model attempts.
+const UPSTREAM_TIMEOUT_MS = 55_000;
 
 export class BriefServiceError extends Error {
   statusCode: number;
@@ -214,6 +313,7 @@ export class BriefServiceError extends Error {
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
+
   if (!apiKey) {
     throw new BriefServiceError(
       "The server's GEMINI_API_KEY environment variable is not configured. Add it in your hosting provider's environment variables and redeploy.",
@@ -226,7 +326,7 @@ function getGeminiClient(): GoogleGenAI {
     apiKey,
     httpOptions: {
       headers: { "User-Agent": "aistudio-build" },
-      timeout: 28_000,
+      timeout: 50_000,
       retryOptions: {
         attempts: 1,
       },
@@ -236,7 +336,10 @@ function getGeminiClient(): GoogleGenAI {
 
 function extractTextFromInteraction(interaction: {
   output_text?: string;
-  steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+  steps?: Array<{
+    type?: string;
+    content?: Array<{ type?: string; text?: string }>;
+  }>;
 }): string | undefined {
   if (interaction.output_text && interaction.output_text.trim()) {
     return interaction.output_text;
@@ -244,6 +347,7 @@ function extractTextFromInteraction(interaction: {
 
   if (Array.isArray(interaction.steps)) {
     const parts: string[] = [];
+
     for (const step of interaction.steps) {
       if (step?.type === "model_output" && Array.isArray(step.content)) {
         for (const block of step.content) {
@@ -253,7 +357,9 @@ function extractTextFromInteraction(interaction: {
         }
       }
     }
+
     const joined = parts.join("").trim();
+
     if (joined) {
       return joined;
     }
@@ -264,13 +370,16 @@ function extractTextFromInteraction(interaction: {
 
 function stripMarkdownJsonFences(raw: string): string {
   const trimmed = raw.trim();
+
   const fencedMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+
   if (fencedMatch && fencedMatch[1]) {
     return fencedMatch[1].trim();
   }
 
   const firstBrace = trimmed.indexOf("{");
   const lastBrace = trimmed.lastIndexOf("}");
+
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     return trimmed.slice(firstBrace, lastBrace + 1);
   }
@@ -284,15 +393,19 @@ function normalizeParsedPayload(rawObj: unknown): unknown {
   }
 
   const record = rawObj as Record<string, unknown>;
+
   const brief =
-    record.projectBrief && typeof record.projectBrief === "object" && !Array.isArray(record.projectBrief)
-      ? ({ ...(record.projectBrief as Record<string, unknown>) })
+    record.projectBrief &&
+    typeof record.projectBrief === "object" &&
+    !Array.isArray(record.projectBrief)
+      ? { ...(record.projectBrief as Record<string, unknown>) }
       : undefined;
 
   if (brief) {
     if (typeof brief.timeline !== "string" || !brief.timeline.trim()) {
       brief.timeline = "To be confirmed";
     }
+
     for (const arrayField of [
       "projectObjectives",
       "confirmedDeliverables",
@@ -303,6 +416,7 @@ function normalizeParsedPayload(rawObj: unknown): unknown {
       "completionChecklist",
     ]) {
       const val = brief[arrayField];
+
       if (Array.isArray(val)) {
         brief[arrayField] = val.filter(
           (item) => typeof item === "string" && item.trim().length > 0
@@ -316,23 +430,56 @@ function normalizeParsedPayload(rawObj: unknown): unknown {
         if (!q || typeof q !== "object" || Array.isArray(q)) {
           return q;
         }
+
         const item = { ...(q as Record<string, unknown>) };
+
         if (typeof item.priority === "string") {
           const p = item.priority.trim().toLowerCase();
+
           if (p === "high") item.priority = "High";
           else if (p === "medium") item.priority = "Medium";
           else if (p === "low") item.priority = "Low";
         }
+
         return item;
       })
     : record.clientQuestions;
+
+  const rawIntelligence =
+    record.intelligence &&
+    typeof record.intelligence === "object" &&
+    !Array.isArray(record.intelligence)
+      ? (record.intelligence as Record<string, unknown>)
+      : {};
+
+  const intelligence = {
+    conflictingRequirements: Array.isArray(
+      rawIntelligence.conflictingRequirements
+    )
+      ? rawIntelligence.conflictingRequirements
+      : [],
+
+    dependencies: Array.isArray(rawIntelligence.dependencies)
+      ? rawIntelligence.dependencies
+      : [],
+
+    scopeGaps: Array.isArray(rawIntelligence.scopeGaps)
+      ? rawIntelligence.scopeGaps
+      : [],
+
+    risks: Array.isArray(rawIntelligence.risks)
+      ? rawIntelligence.risks
+      : [],
+  };
 
   return {
     ...record,
     clientQuestions: normalizedQuestions,
     projectBrief: brief,
+    intelligence,
   };
 }
+
 function verifyQuotedPhrases(
   analysis: BriefAnalysis,
   originalRequest: string
@@ -343,8 +490,7 @@ function verifyQuotedPhrases(
   ];
 
   const invalidQuotes = findings.filter(
-    (phrase) =>
-      !phrase.trim() || !originalRequest.includes(phrase)
+    (phrase) => !phrase.trim() || !originalRequest.includes(phrase)
   );
 
   if (invalidQuotes.length > 0) {
@@ -355,6 +501,7 @@ function verifyQuotedPhrases(
     );
   }
 }
+
 function parseAndValidateOutput(
   rawText: string | undefined,
   originalRequest: string
@@ -370,6 +517,7 @@ function parseAndValidateOutput(
   const cleaned = stripMarkdownJsonFences(rawText);
 
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(cleaned);
   } catch {
@@ -382,6 +530,7 @@ function parseAndValidateOutput(
 
   const normalized = normalizeParsedPayload(parsed);
   const validated = BriefAnalysisSchema.safeParse(normalized);
+
   if (!validated.success) {
     throw new BriefServiceError(
       "The AI response did not match the expected project brief structure. Please retry the analysis.",
@@ -389,12 +538,14 @@ function parseAndValidateOutput(
       "SCHEMA_VALIDATION_FAILED"
     );
   }
+
   verifyQuotedPhrases(validated.data, originalRequest);
- 
+
   const totalFindings =
     validated.data.confirmedRequirements.length +
     validated.data.unclearRequirements.length +
     validated.data.missingInformation.length;
+
   if (totalFindings === 0) {
     throw new BriefServiceError(
       "The AI returned an empty analysis with no extracted requirements. Please retry.",
@@ -413,6 +564,7 @@ function mapUpstreamError(err: unknown): BriefServiceError {
 
   const message = err instanceof Error ? err.message : String(err);
   const lower = message.toLowerCase();
+
   const status =
     typeof err === "object" &&
     err !== null &&
@@ -435,7 +587,11 @@ function mapUpstreamError(err: unknown): BriefServiceError {
     );
   }
 
-  if (status === 429 || message.includes("RESOURCE_EXHAUSTED") || lower.includes("quota")) {
+  if (
+    status === 429 ||
+    message.includes("RESOURCE_EXHAUSTED") ||
+    lower.includes("quota")
+  ) {
     return new BriefServiceError(
       "Gemini API rate limit or quota was reached. Please wait a moment and retry the analysis.",
       429,
@@ -495,8 +651,12 @@ function mapUpstreamError(err: unknown): BriefServiceError {
   );
 }
 
-async function runWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+async function runWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+
   try {
     return await Promise.race([
       promise,
@@ -546,14 +706,19 @@ async function invokeModel(
   const rawText = extractTextFromInteraction(
     interaction as {
       output_text?: string;
-      steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+      steps?: Array<{
+        type?: string;
+        content?: Array<{ type?: string; text?: string }>;
+      }>;
     }
   );
 
   return parseAndValidateOutput(rawText, projectRequest);
 }
 
-export async function analyzeProjectRequest(projectRequest: string): Promise<BriefAnalysis> {
+export async function analyzeProjectRequest(
+  projectRequest: string
+): Promise<BriefAnalysis> {
   const ai = getGeminiClient();
   const startedAt = Date.now();
 
@@ -561,47 +726,51 @@ export async function analyzeProjectRequest(projectRequest: string): Promise<Bri
     model: "gemini-3.5-flash-lite" | "gemini-4-hydrogen";
     timeoutMs: number;
   }> = [
-    { model: "gemini-3.5-flash-lite", timeoutMs: 22_000 },
+    { model: "gemini-3.5-flash-lite", timeoutMs: 36_000 },
     { model: "gemini-4-hydrogen", timeoutMs: 18_000 },
   ];
 
   let lastError: BriefServiceError | null = null;
 
   for (const candidate of candidates) {
-    const remainingBudgetMs = UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
+    const remainingBudgetMs =
+      UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
+
     if (remainingBudgetMs < 3_000) {
       break;
     }
 
-    const effectiveTimeout = Math.min(candidate.timeoutMs, remainingBudgetMs);
+    const effectiveTimeout = Math.min(
+      candidate.timeoutMs,
+      remainingBudgetMs
+    );
 
     try {
-      return await invokeModel(ai, candidate.model, projectRequest, effectiveTimeout);
+      return await invokeModel(
+        ai,
+        candidate.model,
+        projectRequest,
+        effectiveTimeout
+      );
     } catch (err) {
       const mapped = mapUpstreamError(err);
       lastError = mapped;
 
-      if (mapped.code === "MISSING_API_KEY" || mapped.code === "INVALID_API_KEY") {
-        throw mapped;
-      }
       if (
-  candidate.model === "gemini-3.5-flash-lite" &&
-  (mapped.code === "INVALID_AI_JSON" ||
-    mapped.code === "SCHEMA_VALIDATION_FAILED" ||
-    mapped.code === "EMPTY_AI_RESPONSE" ||
-    mapped.code === "QUOTE_VERIFICATION_FAILED")
-) {
-   const retryBudget = UPSTREAM_TIMEOUT_MS - (Date.now() - startedAt);
-        if (retryBudget >= 4_000) {
-          try {
-            return await invokeModel(ai, "gemini-3.5-flash-lite", projectRequest, retryBudget);
-          } catch (retryErr) {
-            lastError = mapUpstreamError(retryErr);
-          }
-        }
+        mapped.code === "MISSING_API_KEY" ||
+        mapped.code === "INVALID_API_KEY"
+      ) {
+        throw mapped;
       }
     }
   }
 
-  throw lastError ?? new BriefServiceError("Analysis failed unexpectedly.", 500, "ANALYSIS_ERROR");
+  throw (
+    lastError ??
+    new BriefServiceError(
+      "Analysis failed unexpectedly.",
+      500,
+      "ANALYSIS_ERROR"
+    )
+  );
 }

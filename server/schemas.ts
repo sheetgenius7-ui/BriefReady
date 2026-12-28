@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 export const AnalyzeRequestSchema = z.object({
@@ -47,12 +48,47 @@ export const ProjectBriefSchema = z.object({
   completionChecklist: z.array(z.string().trim().min(1)),
 });
 
+export const ConflictingRequirementSchema = z.object({
+  requirement1: z.string().trim().min(1),
+  requirement2: z.string().trim().min(1),
+  severity: z.enum(["High", "Medium", "Low"]),
+  explanation: z.string().trim().min(1),
+  suggestion: z.string().trim().min(1),
+});
+
+export const RequirementDependencySchema = z.object({
+  feature: z.string().trim().min(1),
+  dependsOn: z.string().trim().min(1),
+  explanation: z.string().trim().min(1),
+});
+
+export const ScopeGapSchema = z.object({
+  item: z.string().trim().min(1),
+  importance: z.enum(["High", "Medium", "Low"]),
+  explanation: z.string().trim().min(1),
+});
+
+export const ProjectRiskSchema = z.object({
+  risk: z.string().trim().min(1),
+  severity: z.enum(["High", "Medium", "Low"]),
+  explanation: z.string().trim().min(1),
+  mitigation: z.string().trim().min(1),
+});
+
+export const RequirementIntelligenceSchema = z.object({
+  conflictingRequirements: z.array(ConflictingRequirementSchema),
+  dependencies: z.array(RequirementDependencySchema),
+  scopeGaps: z.array(ScopeGapSchema),
+  risks: z.array(ProjectRiskSchema),
+});
+
 export const BriefAnalysisSchema = z.object({
   confirmedRequirements: z.array(ConfirmedRequirementSchema),
   unclearRequirements: z.array(UnclearRequirementSchema),
   missingInformation: z.array(MissingInformationSchema),
   clientQuestions: z.array(ClientQuestionSchema),
   projectBrief: ProjectBriefSchema,
+  intelligence: RequirementIntelligenceSchema,
 });
 
 export type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;

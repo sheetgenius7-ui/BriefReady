@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import {
   AlertCircle,
@@ -23,6 +24,10 @@ import {
   formatClientQuestionsText,
   formatProjectBriefText,
 } from "../utils/briefFormatter.ts";
+import {
+  downloadAnalysisAsPdf,
+  downloadAnalysisAsDocx,
+} from "../utils/documentexport.ts";
 
 interface AnalysisPageProps {
   originalRequest: string;
@@ -108,6 +113,46 @@ export function AnalysisPage({
     }
     downloadBriefAsTxt(textToDownload, questionsText);
     showTemporaryFeedback("success", "Downloaded brief as TXT.");
+  };
+
+  const handleDownloadPdf = () => {
+    const textToExport = isEditingBrief ? draftEditValue : editedBriefText;
+
+    if (isEditingBrief) {
+      onUpdateBriefText(draftEditValue);
+    }
+
+    try {
+      downloadAnalysisAsPdf({
+        originalRequest,
+        analysis,
+        briefText: textToExport,
+      });
+      showTemporaryFeedback("success", "Downloaded complete analysis as PDF.");
+    } catch (error) {
+      console.error("PDF export failed:", error);
+      showTemporaryFeedback("error", "Failed to generate PDF.");
+    }
+  };
+
+  const handleDownloadDocx = async () => {
+    const textToExport = isEditingBrief ? draftEditValue : editedBriefText;
+
+    if (isEditingBrief) {
+      onUpdateBriefText(draftEditValue);
+    }
+
+    try {
+      await downloadAnalysisAsDocx({
+        originalRequest,
+        analysis,
+        briefText: textToExport,
+      });
+      showTemporaryFeedback("success", "Downloaded complete analysis as Word.");
+    } catch (error) {
+      console.error("Word export failed:", error);
+      showTemporaryFeedback("error", "Failed to generate Word document.");
+    }
   };
 
   const toggleChecklistItem = (idx: number) => {
@@ -342,8 +387,8 @@ export function AnalysisPage({
                         q.priority === "High"
                           ? "text-violet-700"
                           : q.priority === "Medium"
-                          ? "text-blue-700"
-                          : "text-slate-600"
+                            ? "text-blue-700"
+                            : "text-slate-600"
                       }`}
                     >
                       {q.priority} priority
@@ -359,6 +404,204 @@ export function AnalysisPage({
             </ol>
           )}
         </article>
+      </section>
+
+      {/* Advanced Requirement Intelligence */}
+      <section aria-label="Advanced Requirement Intelligence" className="space-y-5">
+        <div>
+          <h2 className="font-display text-xl font-bold text-slate-900">
+            Advanced Requirement Intelligence
+          </h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Additional analysis of requirement conflicts, dependencies, scope gaps and project risks.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Conflicting Requirements */}
+          <article className="bg-white border border-slate-200 rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+                <h3 className="font-display text-lg font-semibold text-slate-900">
+                  Conflicting Requirements
+                </h3>
+              </div>
+              <span className="font-mono text-xs text-slate-500 tabular-nums">
+                {analysis.intelligence.conflictingRequirements.length} items
+              </span>
+            </div>
+
+            {analysis.intelligence.conflictingRequirements.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                No conflicting requirements were identified.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {analysis.intelligence.conflictingRequirements.map((item, idx) => (
+                  <li key={`${item.requirement1}-${item.requirement2}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Conflict {idx + 1}
+                      </p>
+                      <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
+                        item.severity === "High"
+                          ? "bg-red-50 text-red-700"
+                          : item.severity === "Medium"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-slate-600"
+                      }`}>
+                        {item.severity} severity
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm font-medium text-slate-900">
+                      Requirement 1: {item.requirement1}
+                    </p>
+                    <p className="mt-1 text-sm font-medium text-slate-900">
+                      Requirement 2: {item.requirement2}
+                    </p>
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                      {item.explanation}
+                    </p>
+                    <p className="mt-2 text-sm text-blue-800 leading-relaxed">
+                      <span className="font-semibold">Suggested resolution:</span> {item.suggestion}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          {/* Dependencies */}
+          <article className="bg-white border border-slate-200 rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <Info className="w-5 h-5 text-blue-600 shrink-0" />
+                <h3 className="font-display text-lg font-semibold text-slate-900">
+                  Requirement Dependencies
+                </h3>
+              </div>
+              <span className="font-mono text-xs text-slate-500 tabular-nums">
+                {analysis.intelligence.dependencies.length} items
+              </span>
+            </div>
+
+            {analysis.intelligence.dependencies.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                No significant requirement dependencies were identified.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {analysis.intelligence.dependencies.map((item, idx) => (
+                  <li key={`${item.feature}-${item.dependsOn}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {item.feature}
+                    </p>
+                    <p className="mt-1 text-sm text-blue-700">
+                      Depends on: {item.dependsOn}
+                    </p>
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                      {item.explanation}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          {/* Scope Gaps */}
+          <article className="bg-white border border-slate-200 rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <HelpCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                <h3 className="font-display text-lg font-semibold text-slate-900">
+                  Scope Gaps
+                </h3>
+              </div>
+              <span className="font-mono text-xs text-slate-500 tabular-nums">
+                {analysis.intelligence.scopeGaps.length} items
+              </span>
+            </div>
+
+            {analysis.intelligence.scopeGaps.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                No significant project scope gaps were identified.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {analysis.intelligence.scopeGaps.map((item, idx) => (
+                  <li key={`${item.item}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {item.item}
+                      </p>
+                      <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
+                        item.importance === "High"
+                          ? "bg-red-50 text-red-700"
+                          : item.importance === "Medium"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-slate-600"
+                      }`}>
+                        {item.importance} importance
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                      {item.explanation}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          {/* Project Risks */}
+          <article className="bg-white border border-slate-200 rounded-2xl p-6">
+            <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <AlertCircle className="w-5 h-5 text-orange-600 shrink-0" />
+                <h3 className="font-display text-lg font-semibold text-slate-900">
+                  Project Risks
+                </h3>
+              </div>
+              <span className="font-mono text-xs text-slate-500 tabular-nums">
+                {analysis.intelligence.risks.length} items
+              </span>
+            </div>
+
+            {analysis.intelligence.risks.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500">
+                No significant project risks were identified from the request.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {analysis.intelligence.risks.map((item, idx) => (
+                  <li key={`${item.risk}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {item.risk}
+                      </p>
+                      <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
+                        item.severity === "High"
+                          ? "bg-red-50 text-red-700"
+                          : item.severity === "Medium"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-100 text-slate-600"
+                      }`}>
+                        {item.severity} severity
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                      {item.explanation}
+                    </p>
+                    <p className="mt-2 text-sm text-blue-800 leading-relaxed">
+                      <span className="font-semibold">Mitigation:</span> {item.mitigation}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+        </div>
       </section>
 
       {/* Generated Project Brief & Action Bar */}
@@ -422,6 +665,24 @@ export function AnalysisPage({
             >
               <Copy className="w-4 h-4" />
               <span>Copy Client Questions</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadDocx}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Word</span>
             </button>
 
             <button
