@@ -3,7 +3,7 @@
 
 BriefReady is an AI-powered project requirement analysis tool designed for freelancers, developers and small teams. It transforms raw client messages, emails and project requests into structured, actionable project briefs.
 
-It helps users understand exactly what a client wants, identify unclear requirements, discover missing information and prepare the right questions before starting development.
+Powered by Google's Gemini AI, BriefReady helps users understand client expectations, identify unclear requirements, discover missing information, detect project risks and maintain a history of project brief changes.
 
 ## 🎯 Problem Statement
 
@@ -14,6 +14,7 @@ Words such as "modern", "professional" and "ASAP" can create misunderstandings w
 This can lead to:
 - Miscommunication between clients and developers.
 - Unclear project scope and deliverables.
+- Conflicting or dependent requirements.
 - Unexpected changes during development.
 - Budget and deadline misunderstandings.
 - Unnecessary rework and project delays.
@@ -23,6 +24,8 @@ This can lead to:
 BriefReady uses Google's Gemini AI to analyse raw client requests and turn them into clear, structured project documentation.
 
 Its core principle is **Zero-Assumption Analysis**: it separates explicitly stated information from ambiguous wording and missing decisions rather than inventing requirements.
+
+Beyond basic requirement extraction, BriefReady provides advanced project intelligence, professional document exports and requirement tracking through version history.
 
 ## ✨ Key Features
 
@@ -44,18 +47,44 @@ Converts the analysis into an organised project brief containing project details
 ### 6. Project Completion Checklist
 Creates an actionable checklist to help track important project tasks and pending decisions.
 
-### 7. Edit, Copy and Export
-Allows users to edit the generated brief, copy the results and download the brief as a TXT file.
+### 7. Advanced Requirement Intelligence
+Analyses project requirements beyond basic extraction by identifying:
+- **Requirement Conflicts:** Detects potentially contradictory instructions.
+- **Dependencies:** Identifies relationships between requirements and tasks.
+- **Scope Gaps:** Highlights important areas that may be missing from the project scope.
+- **Project Risks:** Identifies potential risks that could affect project implementation and delivery.
 
-### 8. Human Review
-Encourages users to review AI-generated findings before sharing the final brief with clients.
+### 8. Professional Document Export
+Allows users to download their generated project briefs and analysis in multiple formats:
+- PDF
+- DOCX (Microsoft Word)
+- TXT
+
+This makes project documentation easier to share, review and maintain.
+
+### 9. Requirement Tracking & Version History
+Provides a history of analysed project requests and their generated briefs.
+
+Users can:
+- Save completed project analyses.
+- View previously analysed requests.
+- Maintain multiple versions of a project brief.
+- Restore an earlier version of a brief.
+- Delete saved history entries.
+
+History is maintained using browser localStorage, so users do not need to create an account or configure a database.
+
+### 10. Edit, Copy and Human Review
+Users can edit generated project briefs, copy analysis results and review AI-generated findings before sharing documentation with clients.
 
 ## 🔄 How It Works
 
 1. **Paste the Client Request:** Enter a raw email, chat message or project description.
 2. **AI Analysis:** Gemini analyses the request and separates confirmed requirements, unclear wording and missing information.
-3. **Review the Findings:** Examine the original quotations, generated questions and identified gaps.
-4. **Generate the Project Brief:** Review, edit, copy or export the structured brief.
+3. **Advanced Intelligence:** The application identifies conflicts, dependencies, scope gaps and potential project risks.
+4. **Review the Findings:** Examine original quotations, generated questions and identified gaps.
+5. **Generate the Project Brief:** Review and edit the structured project brief.
+6. **Track and Export:** Save the analysis in history, restore earlier brief versions or export documentation as PDF, DOCX or TXT.
 
 ## 🛠️ Technology Stack
 
@@ -67,45 +96,59 @@ Encourages users to review AI-generated findings before sharing the final brief 
 | Express.js | Backend API handling |
 | Google Gemini API | AI-powered requirement analysis |
 | Zod | Input and AI response validation |
+| jsPDF | PDF document generation |
+| docx | Microsoft Word document generation |
+| Browser localStorage | Local analysis and version history |
 | Vercel | Application deployment |
 | Git & GitHub | Version control and source code management |
 
 ## 🏗️ Application Architecture
 
 ```text
-             USER
-               |
-               v
-       React.js Frontend
-               |
-               v
-        Express Backend
-               |
-               v
-        Input Validation
-             (Zod)
-               |
-               v
-        Google Gemini API
-               |
-               v
-       Structured AI Analysis
-               |
-               v
-        Response Validation
-               |
-               v
-       React Results Interface
-               |
-       ---------------------
-       |         |         |
-       v         v         v
-   Requirements Questions  Project
-   & Gaps                 Brief
-                          |
-                          v
-                   Edit / Copy /
-                   TXT Export
+                  USER
+                    |
+                    v
+             React.js Frontend
+                    |
+                    v
+              Express Backend
+                    |
+                    v
+             Input Validation
+                  (Zod)
+                    |
+                    v
+            Google Gemini API
+                    |
+                    v
+          Structured AI Analysis
+                    |
+                    v
+           Response Validation
+                    |
+                    v
+           React Results Interface
+                    |
+        -----------------------------
+        |             |             |
+        v             v             v
+   Requirement    Advanced       Project
+   Extraction     Intelligence   Brief
+        |             |             |
+        v             v             v
+   Confirmed      Conflicts      Edit / Copy
+   Unclear        Dependencies   Export
+   Missing        Scope Gaps     PDF / DOCX / TXT
+   Questions      Project Risks
+                                      |
+                                      v
+                              Version History
+                                      |
+                              ----------------
+                              |              |
+                              v              v
+                           Restore         Delete
+                           Versions        History
 ```
 
 ## 🚀 Getting Started
@@ -138,7 +181,7 @@ npm install
 
 **4. Configure environment variables**
 
-Create the appropriate environment file and add your Gemini API key using the variable name expected by the backend configuration.
+Create a `.env` file in the project root and add your Gemini API key:
 
 ```env
 GEMINI_API_KEY=your_api_key_here
@@ -152,7 +195,11 @@ Never upload your real API key or secret credentials to GitHub.
 npm run dev
 ```
 
-Use the scripts defined in `package.json` if your local development or production commands differ.
+Open the local application at:
+
+```text
+http://127.0.0.1:3000
+```
 
 ## 🔐 Privacy and Responsible AI
 
@@ -160,15 +207,16 @@ Use the scripts defined in `package.json` if your local development or productio
 - AI-generated findings should be reviewed by a human.
 - The application aims to avoid unsupported assumptions.
 - API credentials should be stored securely in environment variables.
+- Analysis history is stored in the user's browser using localStorage.
 - Users should avoid submitting confidential client information unless they have permission.
 
-## 🔮 Future Enhancements — Round 3
+## 🔮 Future Enhancements
 
-The following improvements are planned:
+Potential future improvements include:
 
-1. **Scope Change Detection:** Compare original and revised client requests to identify added, removed and modified requirements.
-2. **Project Risk and Dependency Analysis:** Identify conflicting requirements, missing dependencies and potential project risks.
-3. **Multi-format Request Analysis:** Support PDF, DOCX and TXT uploads for analysing project requests from different document formats.
+1. **Multi-format Request Upload:** Analyse project requests directly from PDF, DOCX and TXT files.
+2. **Scope Change Detection:** Compare original and revised client requests to identify added, removed and modified requirements.
+3. **Improved Project Collaboration:** Explore ways to share and review project briefs with clients and team members.
 
 ## 🎯 Project Impact
 
@@ -176,9 +224,11 @@ BriefReady aims to help freelancers and development teams:
 
 - Understand client expectations more clearly.
 - Identify project uncertainties before development begins.
+- Detect conflicting requirements and potential risks.
 - Reduce avoidable misunderstandings.
 - Improve communication with clients.
-- Prepare structured project documentation.
+- Prepare professional project documentation.
+- Track changes to project briefs.
 - Establish clearer project scope before implementation.
 
 ## 👥 Team
