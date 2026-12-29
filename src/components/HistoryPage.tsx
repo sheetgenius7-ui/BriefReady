@@ -1,5 +1,12 @@
 
-import { ArrowLeft, Clock, FileText, Trash2, RotateCcw } from "lucide-react";
+import {
+  ArrowLeft,
+  Clock,
+  FileText,
+  Trash2,
+  RotateCcw,
+  RefreshCw,
+} from "lucide-react";
 import type { AnalysisHistoryItem } from "../utils/analysisHistory.ts";
 
 interface HistoryPageProps {
@@ -7,6 +14,7 @@ interface HistoryPageProps {
   onBack: () => void;
   onRestore: (item: AnalysisHistoryItem, versionId: string) => void;
   onDelete: (id: string) => void;
+  onReanalyse: (item: AnalysisHistoryItem) => void;
 }
 
 export function HistoryPage({
@@ -14,6 +22,7 @@ export function HistoryPage({
   onBack,
   onRestore,
   onDelete,
+  onReanalyse,
 }: HistoryPageProps) {
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
@@ -70,28 +79,47 @@ export function HistoryPage({
                       <Clock className="w-3.5 h-3.5" />
                       {new Date(item.createdAt).toLocaleString()}
                     </span>
+
                     <span>
-                      {item.versions.length} saved version(s)
+                      {item.versions.length} saved brief version(s)
+                    </span>
+
+                    <span>
+                      {item.analysisVersions?.length ?? 1} AI analysis version(s)
                     </span>
                   </div>
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (window.confirm("Delete this saved analysis and all its versions?")) {
-                      onDelete(item.id);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 text-sm text-red-600 hover:text-red-700 self-start"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Delete
-                </button>
+                <div className="flex flex-wrap items-center gap-3 self-start">
+                  <button
+                    onClick={() => onReanalyse(item)}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    Re-analyse Project
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          "Delete this saved analysis and all its versions?"
+                        )
+                      ) {
+                        onDelete(item.id);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 text-sm text-red-600 hover:text-red-700"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete
+                  </button>
+                </div>
               </div>
 
               <div className="mt-5 pt-4 border-t border-slate-100">
                 <h3 className="text-sm font-semibold text-slate-700 mb-3">
-                  Saved Versions
+                  Saved Brief Versions
                 </h3>
 
                 <div className="flex flex-wrap gap-2">
@@ -104,6 +132,22 @@ export function HistoryPage({
                       <RotateCcw className="w-3.5 h-3.5" />
                       Version {version.versionNumber}
                     </button>
+                  ))}
+                </div>
+
+                <h3 className="text-sm font-semibold text-slate-700 mt-5 mb-3">
+                  AI Analysis Versions
+                </h3>
+
+                <div className="flex flex-wrap gap-2">
+                  {(item.analysisVersions ?? []).map((version) => (
+                    <span
+                      key={version.id}
+                      className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-purple-200 bg-purple-50 text-sm text-purple-700"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      Analysis {version.versionNumber}
+                    </span>
                   ))}
                 </div>
               </div>

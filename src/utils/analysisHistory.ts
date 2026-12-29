@@ -8,11 +8,19 @@ export interface BriefVersion {
   createdAt: string;
 }
 
+export interface AnalysisVersion {
+  id: string;
+  versionNumber: number;
+  analysis: BriefAnalysis;
+  createdAt: string;
+}
+
 export interface AnalysisHistoryItem {
   id: string;
   originalRequest: string;
   analysis: BriefAnalysis;
   versions: BriefVersion[];
+  analysisVersions: AnalysisVersion[];
   createdAt: string;
   updatedAt: string;
 }
@@ -27,16 +35,30 @@ export function getAnalysisHistory(): AnalysisHistoryItem[] {
 
     const parsed = JSON.parse(saved);
 
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+
+    return parsed.map((item) => ({
+      ...item,
+      analysisVersions:
+        Array.isArray(item.analysisVersions) &&
+        item.analysisVersions.length > 0
+          ? item.analysisVersions
+          : [
+              {
+                id: crypto.randomUUID(),
+                versionNumber: 1,
+                analysis: item.analysis,
+                createdAt: item.createdAt || new Date().toISOString(),
+              },
+            ],
+    }));
   } catch (error) {
     console.error("Unable to read analysis history:", error);
     return [];
   }
 }
 
-export function saveAnalysisHistory(
-  history: AnalysisHistoryItem[]
-): void {
+export function saveAnalysisHistory(history: AnalysisHistoryItem[]): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
   } catch (error) {
@@ -63,6 +85,14 @@ export function createHistoryItem(
         createdAt: now,
       },
     ],
+    analysisVersions: [
+      {
+        id: crypto.randomUUID(),
+        versionNumber: 1,
+        analysis,
+        createdAt: now,
+      },
+    ],
     createdAt: now,
     updatedAt: now,
   };
@@ -74,9 +104,7 @@ export function addBriefVersion(
 ): AnalysisHistoryItem {
   const latestVersion = item.versions[item.versions.length - 1];
 
-  if (latestVersion?.briefText === briefText) {
-    return item;
-  }
+  if (latestVersion?.briefText === briefText) return item;
 
   const now = new Date().toISOString();
 
@@ -88,6 +116,29 @@ export function addBriefVersion(
         id: crypto.randomUUID(),
         versionNumber: item.versions.length + 1,
         briefText,
+        createdAt: now,
+      },
+    ],
+    updatedAt: now,
+  };
+}
+
+export function addAnalysisVersion(
+  item: AnalysisHistoryItem,
+  analysis: BriefAnalysis
+): AnalysisHistoryItem {
+  const now = new Date().toISOString();
+  const existingVersions = item.analysisVersions ?? [];
+
+  return {
+    ...item,
+    analysis,
+    analysisVersions: [
+      ...existingVersions,
+      {
+        id: crypto.randomUUID(),
+        versionNumber: existingVersions.length + 1,
+        analysis,
         createdAt: now,
       },
     ],

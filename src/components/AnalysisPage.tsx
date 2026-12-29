@@ -1,5 +1,5 @@
-
-import { useState } from "react";
+import { RequirementChanges } from "./RequirementChanges.tsx";
+import { useState, type ChangeEvent } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { BriefAnalysis } from "../types/brief.ts";
+import { RequirementStatusControl } from "./RequirementStatusControl.tsx";
 import {
   copyToClipboard,
   downloadBriefAsTxt,
@@ -30,6 +31,7 @@ import {
 } from "../utils/documentexport.ts";
 
 interface AnalysisPageProps {
+  historyId: string;
   originalRequest: string;
   analysis: BriefAnalysis;
   editedBriefText: string;
@@ -38,9 +40,11 @@ interface AnalysisPageProps {
   onResetBriefText: () => void;
   onBackToPrevious: () => void;
   onAnalyseAnother: () => void;
+  onReanalyse: () => void;
 }
 
 export function AnalysisPage({
+  historyId,
   originalRequest,
   analysis,
   editedBriefText,
@@ -49,6 +53,7 @@ export function AnalysisPage({
   onResetBriefText,
   onBackToPrevious,
   onAnalyseAnother,
+  onReanalyse,
 }: AnalysisPageProps) {
   const [isEditingBrief, setIsEditingBrief] = useState(false);
   const [draftEditValue, setDraftEditValue] = useState(editedBriefText);
@@ -86,10 +91,13 @@ export function AnalysisPage({
 
   const handleCopyBrief = async () => {
     const textToCopy = isEditingBrief ? draftEditValue : editedBriefText;
+
     if (isEditingBrief) {
       onUpdateBriefText(draftEditValue);
     }
+
     const result = await copyToClipboard(textToCopy);
+
     if (result.ok) {
       showTemporaryFeedback("success", "Project brief copied to clipboard.");
     } else {
@@ -99,6 +107,7 @@ export function AnalysisPage({
 
   const handleCopyQuestions = async () => {
     const result = await copyToClipboard(questionsText);
+
     if (result.ok) {
       showTemporaryFeedback("success", "Client questions copied to clipboard.");
     } else {
@@ -108,9 +117,11 @@ export function AnalysisPage({
 
   const handleDownloadTxt = () => {
     const textToDownload = isEditingBrief ? draftEditValue : editedBriefText;
+
     if (isEditingBrief) {
       onUpdateBriefText(draftEditValue);
     }
+
     downloadBriefAsTxt(textToDownload, questionsText);
     showTemporaryFeedback("success", "Downloaded brief as TXT.");
   };
@@ -128,6 +139,7 @@ export function AnalysisPage({
         analysis,
         briefText: textToExport,
       });
+
       showTemporaryFeedback("success", "Downloaded complete analysis as PDF.");
     } catch (error) {
       console.error("PDF export failed:", error);
@@ -148,6 +160,7 @@ export function AnalysisPage({
         analysis,
         briefText: textToExport,
       });
+
       showTemporaryFeedback("success", "Downloaded complete analysis as Word.");
     } catch (error) {
       console.error("Word export failed:", error);
@@ -156,7 +169,10 @@ export function AnalysisPage({
   };
 
   const toggleChecklistItem = (idx: number) => {
-    setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+    setCheckedItems((prev: Record<number, boolean>) => ({
+      ...prev,
+      [idx]: !prev[idx],
+    }));
   };
 
   return (
@@ -172,14 +188,25 @@ export function AnalysisPage({
           <span>Back to Previous Page</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onAnalyseAnother}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap self-start sm:self-auto cursor-pointer"
-        >
-          <FilePlus2 className="w-4 h-4" />
-          <span>Analyse Another Request</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onReanalyse}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Re-analyse This Project</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onAnalyseAnother}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <FilePlus2 className="w-4 h-4" />
+            <span>Analyse Another Request</span>
+          </button>
+        </div>
       </div>
 
       {/* Human Review Notice */}
@@ -201,18 +228,21 @@ export function AnalysisPage({
               {analysis.confirmedRequirements.length}
             </p>
           </div>
+
           <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
             <p className="text-xs font-medium text-slate-500">Unclear Requirements</p>
             <p className="mt-1 font-mono text-2xl font-bold text-violet-600 tabular-nums">
               {analysis.unclearRequirements.length}
             </p>
           </div>
+
           <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
             <p className="text-xs font-medium text-slate-500">Missing Information</p>
             <p className="mt-1 font-mono text-2xl font-bold text-amber-600 tabular-nums">
               {analysis.missingInformation.length}
             </p>
           </div>
+
           <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
             <p className="text-xs font-medium text-slate-500">Client Questions</p>
             <p className="mt-1 font-mono text-2xl font-bold text-slate-900 tabular-nums">
@@ -222,7 +252,7 @@ export function AnalysisPage({
         </div>
       </section>
 
-      {/* Collapsible Original Request Reference */}
+      {/* Original Client Request */}
       <section className="bg-white border border-slate-200 rounded-xl">
         <button
           type="button"
@@ -237,6 +267,7 @@ export function AnalysisPage({
             <ChevronDown className="w-4 h-4 text-slate-500" />
           )}
         </button>
+
         {showOriginalRequest && (
           <div className="px-5 pb-4 pt-1 border-t border-slate-100">
             <p className="text-sm text-slate-600 whitespace-pre-wrap leading-relaxed">
@@ -245,10 +276,14 @@ export function AnalysisPage({
           </div>
         )}
       </section>
-
-      {/* 4 Structured Audit Cards */}
-      <section aria-label="Requirements breakdown" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 1. Confirmed Requirements */}
+        {/* Requirement Changes */}
+<RequirementChanges historyId={historyId} />
+      {/* Requirements Breakdown */}
+      <section
+        aria-label="Requirements breakdown"
+        className="grid grid-cols-1 lg:grid-cols-2 gap-6"
+      >
+        {/* Confirmed Requirements */}
         <article className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
@@ -257,6 +292,7 @@ export function AnalysisPage({
                 1. Confirmed Requirements
               </h2>
             </div>
+
             <span className="font-mono text-xs text-slate-500 tabular-nums">
               {analysis.confirmedRequirements.length} items
             </span>
@@ -269,21 +305,33 @@ export function AnalysisPage({
           ) : (
             <ul className="mt-4 divide-y divide-slate-100">
               {analysis.confirmedRequirements.map((item, idx) => (
-                <li key={`${item.requirement}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
-                  <p className="font-semibold text-sm text-slate-900">{item.requirement}</p>
+                <li
+                  key={`${item.requirement}-${idx}`}
+                  className="py-3.5 first:pt-0 last:pb-0"
+                >
+                  <p className="font-semibold text-sm text-slate-900">
+                    {item.requirement}
+                  </p>
+
                   <p className="mt-1.5 text-xs font-mono text-blue-800 bg-blue-50/80 rounded-lg px-2.5 py-1.5 inline-block">
                     &ldquo;{item.quotedPhrase}&rdquo;
                   </p>
+
                   <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
                     {item.explanation}
                   </p>
+
+                  <RequirementStatusControl
+                    historyId={historyId}
+                    requirementId={item.requirement}
+                  />
                 </li>
               ))}
             </ul>
           )}
         </article>
 
-        {/* 2. Unclear Requirements */}
+        {/* Unclear Requirements */}
         <article className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
@@ -292,6 +340,7 @@ export function AnalysisPage({
                 2. Unclear Requirements
               </h2>
             </div>
+
             <span className="font-mono text-xs text-slate-500 tabular-nums">
               {analysis.unclearRequirements.length} items
             </span>
@@ -304,8 +353,13 @@ export function AnalysisPage({
           ) : (
             <ul className="mt-4 divide-y divide-slate-100">
               {analysis.unclearRequirements.map((item, idx) => (
-                <li key={`${item.requirement}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
-                  <p className="font-semibold text-sm text-slate-900">{item.requirement}</p>
+                <li
+                  key={`${item.requirement}-${idx}`}
+                  className="py-3.5 first:pt-0 last:pb-0"
+                >
+                  <p className="font-semibold text-sm text-slate-900">
+                    {item.requirement}
+                  </p>
                   <p className="mt-1.5 text-xs font-mono text-violet-800 bg-violet-50/80 rounded-lg px-2.5 py-1.5 inline-block">
                     &ldquo;{item.quotedPhrase}&rdquo;
                   </p>
@@ -318,7 +372,7 @@ export function AnalysisPage({
           )}
         </article>
 
-        {/* 3. Missing Information */}
+        {/* Missing Information */}
         <article className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
@@ -327,6 +381,7 @@ export function AnalysisPage({
                 3. Missing Information
               </h2>
             </div>
+
             <span className="font-mono text-xs text-slate-500 tabular-nums">
               {analysis.missingInformation.length} items
             </span>
@@ -339,7 +394,10 @@ export function AnalysisPage({
           ) : (
             <ul className="mt-4 divide-y divide-slate-100">
               {analysis.missingInformation.map((item, idx) => (
-                <li key={`${item.item}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                <li
+                  key={`${item.item}-${idx}`}
+                  className="py-3.5 first:pt-0 last:pb-0"
+                >
                   <p className="font-semibold text-sm text-slate-900">{item.item}</p>
                   <p className="mt-1 text-sm text-slate-600 leading-relaxed">
                     {item.whyItMatters}
@@ -350,7 +408,7 @@ export function AnalysisPage({
           )}
         </article>
 
-        {/* 4. Client Questions */}
+        {/* Client Questions */}
         <article className="bg-white border border-slate-200 rounded-2xl p-6 flex flex-col">
           <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
@@ -359,6 +417,7 @@ export function AnalysisPage({
                 4. Client Questions
               </h2>
             </div>
+
             <button
               type="button"
               onClick={handleCopyQuestions}
@@ -376,7 +435,10 @@ export function AnalysisPage({
           ) : (
             <ol className="mt-4 divide-y divide-slate-100">
               {analysis.clientQuestions.map((q, idx) => (
-                <li key={`${q.question}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                <li
+                  key={`${q.question}-${idx}`}
+                  className="py-3.5 first:pt-0 last:pb-0"
+                >
                   <div className="flex items-center gap-2 text-xs text-slate-500">
                     <span className="font-mono font-semibold text-slate-700 tabular-nums">
                       Q{String(idx + 1).padStart(2, "0")}
@@ -396,6 +458,7 @@ export function AnalysisPage({
                     <span aria-hidden="true">·</span>
                     <span className="truncate">{q.relatedTo}</span>
                   </div>
+
                   <p className="mt-1.5 text-sm font-medium text-slate-900 leading-relaxed">
                     {q.question}
                   </p>
@@ -439,18 +502,23 @@ export function AnalysisPage({
             ) : (
               <ul className="mt-4 divide-y divide-slate-100">
                 {analysis.intelligence.conflictingRequirements.map((item, idx) => (
-                  <li key={`${item.requirement1}-${item.requirement2}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                  <li
+                    key={`${item.requirement1}-${item.requirement2}-${idx}`}
+                    className="py-3.5 first:pt-0 last:pb-0"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                         Conflict {idx + 1}
                       </p>
-                      <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
-                        item.severity === "High"
-                          ? "bg-red-50 text-red-700"
-                          : item.severity === "Medium"
-                            ? "bg-amber-50 text-amber-700"
-                            : "bg-slate-100 text-slate-600"
-                      }`}>
+                      <span
+                        className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
+                          item.severity === "High"
+                            ? "bg-red-50 text-red-700"
+                            : item.severity === "Medium"
+                              ? "bg-amber-50 text-amber-700"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
                         {item.severity} severity
                       </span>
                     </div>
@@ -464,7 +532,8 @@ export function AnalysisPage({
                       {item.explanation}
                     </p>
                     <p className="mt-2 text-sm text-blue-800 leading-relaxed">
-                      <span className="font-semibold">Suggested resolution:</span> {item.suggestion}
+                      <span className="font-semibold">Suggested resolution:</span>{" "}
+                      {item.suggestion}
                     </p>
                   </li>
                 ))}
@@ -493,7 +562,10 @@ export function AnalysisPage({
             ) : (
               <ul className="mt-4 divide-y divide-slate-100">
                 {analysis.intelligence.dependencies.map((item, idx) => (
-                  <li key={`${item.feature}-${item.dependsOn}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                  <li
+                    key={`${item.feature}-${item.dependsOn}-${idx}`}
+                    className="py-3.5 first:pt-0 last:pb-0"
+                  >
                     <p className="text-sm font-semibold text-slate-900">
                       {item.feature}
                     </p>
@@ -530,18 +602,23 @@ export function AnalysisPage({
             ) : (
               <ul className="mt-4 divide-y divide-slate-100">
                 {analysis.intelligence.scopeGaps.map((item, idx) => (
-                  <li key={`${item.item}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                  <li
+                    key={`${item.item}-${idx}`}
+                    className="py-3.5 first:pt-0 last:pb-0"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-slate-900">
                         {item.item}
                       </p>
-                      <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
-                        item.importance === "High"
-                          ? "bg-red-50 text-red-700"
-                          : item.importance === "Medium"
-                            ? "bg-amber-50 text-amber-700"
-                            : "bg-slate-100 text-slate-600"
-                      }`}>
+                      <span
+                        className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
+                          item.importance === "High"
+                            ? "bg-red-50 text-red-700"
+                            : item.importance === "Medium"
+                              ? "bg-amber-50 text-amber-700"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
                         {item.importance} importance
                       </span>
                     </div>
@@ -575,18 +652,23 @@ export function AnalysisPage({
             ) : (
               <ul className="mt-4 divide-y divide-slate-100">
                 {analysis.intelligence.risks.map((item, idx) => (
-                  <li key={`${item.risk}-${idx}`} className="py-3.5 first:pt-0 last:pb-0">
+                  <li
+                    key={`${item.risk}-${idx}`}
+                    className="py-3.5 first:pt-0 last:pb-0"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-slate-900">
                         {item.risk}
                       </p>
-                      <span className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
-                        item.severity === "High"
-                          ? "bg-red-50 text-red-700"
-                          : item.severity === "Medium"
-                            ? "bg-amber-50 text-amber-700"
-                            : "bg-slate-100 text-slate-600"
-                      }`}>
+                      <span
+                        className={`text-xs font-semibold rounded-full px-2.5 py-1 ${
+                          item.severity === "High"
+                            ? "bg-red-50 text-red-700"
+                            : item.severity === "Medium"
+                              ? "bg-amber-50 text-amber-700"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
                         {item.severity} severity
                       </span>
                     </div>
@@ -594,7 +676,8 @@ export function AnalysisPage({
                       {item.explanation}
                     </p>
                     <p className="mt-2 text-sm text-blue-800 leading-relaxed">
-                      <span className="font-semibold">Mitigation:</span> {item.mitigation}
+                      <span className="font-semibold">Mitigation:</span>{" "}
+                      {item.mitigation}
                     </p>
                   </li>
                 ))}
@@ -604,7 +687,7 @@ export function AnalysisPage({
         </div>
       </section>
 
-      {/* Generated Project Brief & Action Bar */}
+      {/* Generated Project Brief */}
       <section
         aria-label="Generated Project Brief"
         className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8"
@@ -619,7 +702,9 @@ export function AnalysisPage({
               {isBriefEdited && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="text-violet-700 font-medium">Custom edits applied</span>
+                  <span className="text-violet-700 font-medium">
+                    Custom edits applied
+                  </span>
                 </>
               )}
             </div>
@@ -696,7 +781,7 @@ export function AnalysisPage({
           </div>
         </div>
 
-        {/* Clipboard / Download Feedback Banner */}
+        {/* Feedback Banner */}
         {feedback && (
           <div
             role="status"
@@ -716,7 +801,7 @@ export function AnalysisPage({
           </div>
         )}
 
-        {/* Brief Content: Edit Mode vs Structured Preview Mode */}
+        {/* Brief Content */}
         {isEditingBrief ? (
           <div className="mt-6 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -726,6 +811,7 @@ export function AnalysisPage({
               >
                 Edit the project brief text directly before copying or downloading:
               </label>
+
               {isBriefEdited && (
                 <button
                   type="button"
@@ -737,10 +823,13 @@ export function AnalysisPage({
                 </button>
               )}
             </div>
+
             <textarea
               id="brief-editor-textarea"
               value={draftEditValue}
-              onChange={(e) => setDraftEditValue(e.target.value)}
+              onChange={(e: ChangeEvent<HTMLTextAreaElement>) =>
+                setDraftEditValue(e.target.value)
+              }
               rows={20}
               className="w-full min-h-[420px] rounded-xl border border-slate-300 bg-slate-50/50 px-4 py-3.5 font-mono text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20 leading-relaxed"
             />
@@ -751,6 +840,7 @@ export function AnalysisPage({
               <p className="text-xs font-medium text-slate-500">
                 Showing your edited project brief
               </p>
+
               <button
                 type="button"
                 onClick={handleResetToAiDraft}
@@ -760,6 +850,7 @@ export function AnalysisPage({
                 <span>Restore Structured AI View</span>
               </button>
             </div>
+
             <pre className="whitespace-pre-wrap font-sans text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-xl p-5 leading-relaxed">
               {editedBriefText}
             </pre>
@@ -768,14 +859,18 @@ export function AnalysisPage({
           <div className="mt-6 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-1.5 md:col-span-2">
-                <h3 className="text-sm font-semibold text-slate-900">Project Overview</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Project Overview
+                </h3>
                 <p className="text-sm text-slate-700 leading-relaxed">
                   {analysis.projectBrief.projectOverview}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Project Objectives</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Project Objectives
+                </h3>
                 <ul className="list-disc list-inside space-y-1 text-sm text-slate-700">
                   {analysis.projectBrief.projectObjectives.map((obj, idx) => (
                     <li key={idx}>{obj}</li>
@@ -784,7 +879,9 @@ export function AnalysisPage({
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Confirmed Deliverables</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Confirmed Deliverables
+                </h3>
                 <ul className="list-disc list-inside space-y-1 text-sm text-slate-700">
                   {analysis.projectBrief.confirmedDeliverables.map((deliv, idx) => (
                     <li key={idx}>{deliv}</li>
@@ -793,7 +890,9 @@ export function AnalysisPage({
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Confirmed Features</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Confirmed Features
+                </h3>
                 <ul className="list-disc list-inside space-y-1 text-sm text-slate-700">
                   {analysis.projectBrief.confirmedFeatures.map((feat, idx) => (
                     <li key={idx}>{feat}</li>
@@ -802,7 +901,9 @@ export function AnalysisPage({
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Constraints</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Constraints
+                </h3>
                 <ul className="list-disc list-inside space-y-1 text-sm text-slate-700">
                   {analysis.projectBrief.constraints.map((c, idx) => (
                     <li key={idx}>{c}</li>
@@ -824,7 +925,9 @@ export function AnalysisPage({
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Responsibilities</h3>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  Responsibilities
+                </h3>
                 <ul className="list-disc list-inside space-y-1 text-sm text-slate-700">
                   {analysis.projectBrief.responsibilities.map((resp, idx) => (
                     <li key={idx}>{resp}</li>
@@ -851,7 +954,10 @@ export function AnalysisPage({
                 </h3>
                 <ul className="space-y-2">
                   {analysis.projectBrief.completionChecklist.map((step, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-700">
+                    <li
+                      key={idx}
+                      className="flex items-start gap-2.5 text-sm text-slate-700"
+                    >
                       <input
                         id={`checklist-${idx}`}
                         type="checkbox"
@@ -875,7 +981,7 @@ export function AnalysisPage({
           </div>
         )}
 
-        {/* Bottom Back / Analyse Another Controls */}
+        {/* Bottom Navigation */}
         <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <button
             type="button"

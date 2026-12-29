@@ -12,30 +12,38 @@ import {
 } from "./types/brief.ts";
 import { formatProjectBriefText } from "./utils/briefFormatter.ts";
 import {
+  addAnalysisVersion,
   addBriefVersion,
   createHistoryItem,
   getAnalysisHistory,
   saveAnalysisHistory,
   type AnalysisHistoryItem,
 } from "./utils/analysisHistory.ts";
+import { deleteRequirementStatuses } from "./utils/requirementTracking.ts";
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageView | "history">("home");
   const [projectRequest, setProjectRequest] = useState("");
   const [analysis, setAnalysis] = useState<BriefAnalysis | null>(null);
+
+  // Stores the previous AI analysis when an existing project is re-analysed.
+  const [previousAnalysis, setPreviousAnalysis] =
+    useState<BriefAnalysis | null>(null);
+
   const [editedBriefText, setEditedBriefText] = useState("");
   const [isBriefEdited, setIsBriefEdited] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [sampleIndex, setSampleIndex] = useState(0);
 
   const [history, setHistory] = useState<AnalysisHistoryItem[]>(() =>
     getAnalysisHistory()
   );
+
   const [activeHistoryId, setActiveHistoryId] = useState<string | null>(null);
 
   const handleNavigateHome = (sectionId?: string) => {
     setCurrentPage("home");
+
     if (sectionId) {
       window.setTimeout(() => {
         const el = document.getElementById(sectionId);
@@ -62,11 +70,49 @@ export default function App() {
   const handleTrySample = () => {
     setErrorMessage(null);
     setProjectRequest(SAMPLE_PROJECT_REQUESTS[0]);
+    setActiveHistoryId(null);
+    setAnalysis(null);
+    setPreviousAnalysis(null);
+    setCurrentPage("input");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleReanalyseHistoryItem = (item: AnalysisHistoryItem) => {
+    setProjectRequest(item.originalRequest);
+    setAnalysis(item.analysis);
+    setPreviousAnalysis(null);
+    setActiveHistoryId(item.id);
+    setEditedBriefText(formatProjectBriefText(item.analysis.projectBrief));
+    setIsBriefEdited(false);
+    setErrorMessage(null);
+    setCurrentPage("input");
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleStartReanalysis = () => {
+    setErrorMessage(null);
+
+    if (activeHistoryId) {
+      const existingItem = history.find(
+        (item) => item.id === activeHistoryId
+      );
+
+      if (existingItem) {
+        setProjectRequest(existingItem.originalRequest);
+      }
+    }
+
     setCurrentPage("input");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleAnalyse = async () => {
+    if (!projectRequest.trim()) {
+      setErrorMessage("Please enter a project request before analysing.");
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage(null);
 
@@ -111,6 +157,7 @@ export default function App() {
         }
 
         const trimmedBody = rawBody.trim().toLowerCase();
+
         const looksLikeHtml =
           contentType.includes("text/html") ||
           trimmedBody.startsWith("<!doctype") ||
@@ -157,21 +204,48 @@ export default function App() {
 
       const newAnalysis = data.analysis;
       const newBriefText = formatProjectBriefText(newAnalysis.projectBrief);
-      const newHistoryItem = createHistoryItem(
-        projectRequest,
-        newAnalysis,
-        newBriefText
-      );
 
-      const updatedHistory = [newHistoryItem, ...history];
+      const existingItem = activeHistoryId
+        ? history.find((item) => item.id === activeHistoryId)
+        : undefined;
+
+      let updatedHistory: AnalysisHistoryItem[];
+      let savedHistoryId: string;
+
+      if (existingItem) {
+        // Keep the previous analysis so the changes can be compared.
+        setPreviousAnalysis(existingItem.analysis);
+
+        let updatedItem = addAnalysisVersion(existingItem, newAnalysis);
+        updatedItem = addBriefVersion(updatedItem, newBriefText);
+
+        updatedHistory = history.map((item) =>
+          item.id === existingItem.id ? updatedItem : item
+        );
+
+        savedHistoryId = existingItem.id;
+      } else {
+        setPreviousAnalysis(null);
+
+        const newHistoryItem = createHistoryItem(
+          projectRequest,
+          newAnalysis,
+          newBriefText
+        );
+
+        updatedHistory = [newHistoryItem, ...history];
+        savedHistoryId = newHistoryItem.id;
+      }
+
       setHistory(updatedHistory);
       saveAnalysisHistory(updatedHistory);
-      setActiveHistoryId(newHistoryItem.id);
 
+      setActiveHistoryId(savedHistoryId);
       setAnalysis(newAnalysis);
       setEditedBriefText(newBriefText);
       setIsBriefEdited(false);
       setCurrentPage("analysis");
+
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -187,6 +261,7 @@ export default function App() {
           err instanceof Error
             ? err.message
             : "Unexpected error while contacting the analysis service. Please retry.";
+
         setErrorMessage(message);
       }
     } finally {
@@ -216,6 +291,7 @@ export default function App() {
           const updatedHistory = history.map((item) =>
             item.id === activeHistoryId ? updatedItem : item
           );
+
           setHistory(updatedHistory);
           saveAnalysisHistory(updatedHistory);
         }
@@ -239,11 +315,13 @@ export default function App() {
   const handleAnalyseAnother = () => {
     setProjectRequest("");
     setAnalysis(null);
+    setPreviousAnalysis(null);
     setEditedBriefText("");
     setIsBriefEdited(false);
     setActiveHistoryId(null);
     setErrorMessage(null);
     setCurrentPage("input");
+
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -259,23 +337,35 @@ export default function App() {
 
     setProjectRequest(item.originalRequest);
     setAnalysis(item.analysis);
+    setPreviousAnalysis(null);
     setEditedBriefText(selectedVersion.briefText);
+
     setIsBriefEdited(
       selectedVersion.briefText !==
         formatProjectBriefText(item.analysis.projectBrief)
     );
+
     setActiveHistoryId(item.id);
+    setErrorMessage(null);
     setCurrentPage("analysis");
+
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleDeleteHistory = (id: string) => {
     const updatedHistory = history.filter((item) => item.id !== id);
+
     setHistory(updatedHistory);
     saveAnalysisHistory(updatedHistory);
 
+    deleteRequirementStatuses(id);
+
     if (activeHistoryId === id) {
       setActiveHistoryId(null);
+      setAnalysis(null);
+      setPreviousAnalysis(null);
+      setEditedBriefText("");
+      setIsBriefEdited(false);
     }
   };
 
@@ -308,16 +398,19 @@ export default function App() {
           />
         )}
 
-        {currentPage === "analysis" && analysis && (
+        {currentPage === "analysis" && analysis && activeHistoryId && (
           <AnalysisPage
+            historyId={activeHistoryId}
             originalRequest={projectRequest}
             analysis={analysis}
+            previousAnalysis={previousAnalysis}
             editedBriefText={editedBriefText}
             isBriefEdited={isBriefEdited}
             onUpdateBriefText={handleUpdateBriefText}
             onResetBriefText={handleResetBriefText}
             onBackToPrevious={handleBackToPrevious}
             onAnalyseAnother={handleAnalyseAnother}
+            onReanalyse={handleStartReanalysis}
           />
         )}
 
@@ -327,6 +420,7 @@ export default function App() {
             onBack={handleNavigateHome}
             onRestore={handleRestoreVersion}
             onDelete={handleDeleteHistory}
+            onReanalyse={handleReanalyseHistoryItem}
           />
         )}
       </div>
@@ -340,7 +434,10 @@ export default function App() {
             <span aria-hidden="true">·</span>
             <span>Turn unclear client requests into clear project briefs.</span>
           </div>
-          <p>AI-generated outputs require human review before client delivery.</p>
+
+          <p>
+            AI-generated outputs require human review before client delivery.
+          </p>
         </div>
       </footer>
     </div>
